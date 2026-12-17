@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/worker.test.mjs",
+    "test": "node --test test/worker.test.mjs test/seo.test.mjs",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy"
   }
