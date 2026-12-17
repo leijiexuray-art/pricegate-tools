@@ -11,20 +11,21 @@ export default {
       if (seoRes) return seoRes;
     }
 
-    const res = await worker.fetch(request, env, ctx);
+    const upstreamReq = method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request;
+    const res = await worker.fetch(upstreamReq, env, ctx);
     const contentType = res.headers.get('content-type') || '';
 
     if (res.status === 200 && contentType.includes('text/html')) {
-      const html = await res.text();
-      return new Response(injectSeo(html, url.pathname), { status: res.status, headers: new Headers(res.headers) });
+      const html = method === 'HEAD' ? null : injectSeo(await res.text(), url.pathname);
+      return new Response(html, { status: res.status, headers: new Headers(res.headers) });
     }
 
     if (url.pathname.startsWith('/api/') || url.pathname === '/openapi.json') {
       const headers = new Headers(res.headers);
       headers.set('x-robots-tag', 'noindex');
-      return new Response(res.body, { status: res.status, headers });
+      return new Response(method === 'HEAD' ? null : res.body, { status: res.status, headers });
     }
 
-    return res;
+    return method === 'HEAD' ? new Response(null, { status: res.status, headers: new Headers(res.headers) }) : res;
   },
 };
