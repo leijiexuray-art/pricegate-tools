@@ -1,10 +1,14 @@
 import worker from './worker.js';
 import { handleSeoRoute, injectSeo } from './seo.js';
+import { handleMcpRoute } from './mcp.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
+
+    const mcpRes = await handleMcpRoute(request, url);
+    if (mcpRes) return mcpRes;
 
     if (method === 'GET' || method === 'HEAD') {
       const seoRes = handleSeoRoute(url);

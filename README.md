@@ -3,6 +3,7 @@
 Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API & Free Interactive Developer + Trade Compliance Suite.
 
 - **Live Web App & Edge API**: [https://pricegate-tools.leijiexuray.workers.dev](https://pricegate-tools.leijiexuray.workers.dev)
+- **Zero-Auth Remote MCP Server (Streamable HTTP)**: `https://pricegate-tools.leijiexuray.workers.dev/mcp` (`claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp`)
 - **OpenAPI 3.1 Specification**: [https://pricegate-tools.leijiexuray.workers.dev/openapi.json](https://pricegate-tools.leijiexuray.workers.dev/openapi.json)
 - **Privacy & Performance**: Pure Web Standards ES modules, zero external `npm` runtime dependencies, sub-2ms CPU time per request, and zero data retention (inputs are evaluated in memory and never stored).
 
@@ -156,8 +157,8 @@ Browse all 30 guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides
 ## 5. Local Development & Cloudflare Workers Deploy
 
 ```bash
-# Run full unit & SEO integration test suite (Node 20+, zero npm install required)
-node --test test/worker.test.mjs test/seo.test.mjs
+# Run full unit, MCP & SEO integration test suite (Node 20+, zero npm install required)
+node --test test/worker.test.mjs test/seo.test.mjs test/mcp.test.mjs
 
 # Preview locally with Wrangler
 npx wrangler dev
