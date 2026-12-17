@@ -308,6 +308,138 @@ export const GUIDES = [
       ['Check your API routes automatically', '<p>Paste your route handler into the <a href="/vibe">free Vibe-Code security scanner</a> to detect unauthenticated paid AI invocations, or enforce checks in CI with the <a href="https://github.com/leijiexuray-art/vibe-security-gate-action">Vibe Security Gate</a> GitHub Action.</p>'],
     ],
   },
+  {
+    slug: 'hts-chapter-85-electronics-lithium-battery-tariffs',
+    title: 'HTS Chapter 85 Tariffs: Lithium-Ion Batteries, Solar, Semiconductors & Electronics',
+    description: 'Calculate US import duty stacking for HTS Chapter 85 electronics from China: 8507.60 lithium-ion batteries (25% Sec 301), 8541.42/8542 solar & chips (50% Sec 301), Base MFN, MPF/HMF, and IEEPA.',
+    tool: '/hts',
+    sections: [
+      ['Key Chapter 85 subheadings and Section 301 tiers', '<p>HTS Chapter 85 covers electrical machinery, power banks, lithium-ion cells, PCBs, motors, and consumer electronics. China-origin shipments face tiered Section 301 rates on top of Base MFN duties:</p><ul><li><strong><code>8507.60</code> (Lithium-ion batteries &amp; power packs)</strong> &mdash; Base MFN ~3.4% (chapter avg ~2.1%) + <strong>25% Section 301</strong> (with scheduled USTR battery rate increases on non-EV storage batteries).</li><li><strong><code>8541.42 / 8541.43</code> (Photovoltaic solar cells &amp; modules)</strong> &mdash; <strong>50% Section 301</strong> duty tier.</li><li><strong><code>8542</code> (Electronic integrated circuits / semiconductors)</strong> &mdash; 0% Base MFN + <strong>50% Section 301</strong> duty tier.</li></ul>'],
+      ['Worked $25,000 lithium-ion battery import (8507.60.0020)', '<pre>Customs Value (FOB):          $25,000.00\nBase MFN (Ch. 85 @ 2.1%):        $525.00\nSection 301 (China @ 25%):     $6,250.00\nMPF (0.3464%):                    $86.60\nHMF (Ocean @ 0.125%):             $31.25\n----------------------------------------\nTotal Customs Duty &amp; Fees:     $6,892.85 (27.57% effective)\nTotal Landed Value:           $31,892.85</pre>'],
+      ['2025–2026 IEEPA duties & UN 3480/3481 hazmat freight', '<p>Entries from China in 2025–2026 also require Chapter 99 IEEPA tariff verification on CBP Form 7501. Open this exact scenario in the <a href="/hts?hts=8507.60.0020&amp;origin=CN&amp;val=25000&amp;mode=ocean">pre-filled Chapter 85 HTS calculator</a>, or automate catalog-wide SKU landed costs with the <a href="https://leijiexura.gumroad.com/l/ptrflj">Tariff &amp; Pricing n8n Pack</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'hts-chapter-73-steel-aluminum-section-232-calculator',
+    title: 'HTS Chapter 73 & 76 Steel and Aluminum Section 232 Tariff Calculator Guide',
+    description: 'How to calculate stacked Base MFN, 25% Section 232, 25% China Section 301, MPF, and Ocean HMF duties on HTS Chapter 72, 73 (steel articles) and Chapter 76 (aluminum).',
+    tool: '/hts',
+    sections: [
+      ['Which HTS chapters trigger automatic Section 232 review?', '<p>US Section 232 proclamations impose a <strong>25% ad valorem tariff</strong> across covered primary and fabricated metal imports across non-US origins:</p><ul><li><strong>Chapter 72</strong> &mdash; Primary iron and non-alloy/stainless steel coils, bars, and plates (0% Base MFN + 25% Sec 232).</li><li><strong>Chapter 73</strong> &mdash; Fabricated steel structures (<code>7308.90</code>), tubes/pipes (<code>7304–7306</code>), screws/bolts/fasteners (<code>7318</code>), and stamped hardware (<code>7326</code>).</li><li><strong>Chapter 76</strong> &mdash; Aluminum extrusions/profiles (<code>7604</code>), structures (<code>7610</code>), and castings (<code>7616</code>).</li></ul>'],
+      ['Worked $50,000 CN structural steel container (7308.90.9590)', '<pre>Customs Value (FOB):          $50,000.00\nBase MFN (Ch. 73 @ 2.9%):      $1,450.00\nSection 232 (Steel @ 25%):    $12,500.00\nSection 301 (China @ 25%):    $12,500.00\nMPF (0.3464%):                   $173.20\nHMF (Ocean @ 0.125%):             $62.50\n----------------------------------------\nTotal Duty &amp; Fees:            $26,685.70 (53.37% effective)\nTotal Landed Value:           $76,685.70</pre>'],
+      ['Check AD/CVD orders alongside Section 232', '<p>Fasteners, pipe fittings, and aluminum extrusions frequently carry Antidumping and Countervailing Duty (AD/CVD) cash deposits in addition to Section 232. Run your exact value in the <a href="/hts?hts=7308.90.9590&amp;origin=CN&amp;val=50000&amp;mode=ocean">pre-filled Chapter 73 Section 232 calculator</a> and confirm melt-and-pour reporting with your customs broker.</p>'],
+    ],
+  },
+  {
+    slug: 'hts-chapter-94-furniture-lighting-china-tariffs',
+    title: 'HTS Chapter 94 Furniture, Seating & LED Lighting Tariffs on China Imports',
+    description: 'Avoid the 0% MFN pricing trap on HTS Chapter 94 imports (9401 seating, 9403 office/bedroom furniture, 9405 LED lighting): stack Section 301, metal-frame Section 232 derivatives, MPF, and HMF.',
+    tool: '/hts',
+    sections: [
+      ['Why "Duty-Free MFN" misleads Chapter 94 furniture importers', '<p>Many wooden and metal furniture subheadings under <strong><code>9401</code> (seating)</strong> and <strong><code>9403</code> (tables, desks, shelving, bedroom furniture)</strong> list a <code>Free</code> (0%) general Column 1 MFN rate in the HTSUS. First-time importers often budget 0% customs duty &mdash; only to be billed <strong>25% Section 301</strong> (plus 2025–2026 IEEPA Chapter 99 duties) when the container arrives from China.</p>'],
+      ['Watch LED lighting (9405) and steel/aluminum frame derivatives', '<ul><li><strong><code>9405</code> (Luminaires, LED lamps &amp; signage)</strong> &mdash; Carries both a positive Base MFN duty (typically 3.9%–6.0%) and 25% China Section 301.</li><li><strong>Metal-framed furniture (<code>9401.71</code>, <code>9403.20</code>)</strong> &mdash; Check CBP&rsquo;s latest Section 232 steel and aluminum derivative annexes to verify whether metal content value must be broken out separately on entry.</li></ul>'],
+      ['Model a $40,000 furniture FCL container', '<p>On a $40,000 ocean container of metal shelving (<code>9403.20.0050</code>) from China, 0% Base MFN + 25% Section 301 ($10,000) + MPF ($138.56) + Ocean HMF ($50.00) adds <strong>$10,188.56</strong> before drayage. Test Vietnam vs China sourcing in the <a href="/hts?hts=9403.20.0050&amp;origin=CN&amp;val=40000&amp;mode=ocean">free Chapter 94 duty calculator</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'hts-chapter-84-machinery-industrial-parts-tariffs',
+    title: 'HTS Chapter 84 Industrial Machinery, Pumps, Valves & CNC Parts Tariffs',
+    description: 'Estimate US customs duties on HTS Chapter 84 machinery imports (pumps 8413, HVAC 8415, CNC 8457–8466, valves 8481, bearings 8482): Section 301 List 1/2/3, MPF $634.62 cap, and IEEPA.',
+    tool: '/hts',
+    sections: [
+      ['Chapter 84 is the core of Section 301 Lists 1, 2, and 3', '<p>HTS Chapter 84 (nuclear reactors, boilers, mechanical appliances, CNC equipment, injection molds, valves, and bearings) was the primary target of the original <strong>25% Section 301</strong> lists on Chinese industrial goods, layered over a typical <code>0%–3.5%</code> Base MFN rate.</p>'],
+      ['How the $634.62 MPF cap benefits high-value machinery entries', '<p>Because Merchandise Processing Fee (<code>0.3464%</code>) caps out at <strong>$634.62 per formal entry</strong> once customs value exceeds ~$183,205, consolidating a $200,000 CNC machine + spare tooling onto a single ocean bill of lading avoids paying multiple MPF charges:</p><pre>Customs Value:               $200,000.00\nBase MFN (Ch. 84 @ 1.5%):      $3,000.00\nSection 301 (China @ 25%):    $50,000.00\nMPF (capped at max):             $634.62  (saves $58.18 vs uncapped)\nHMF (Ocean @ 0.125%):            $250.00\n----------------------------------------\nTotal Duty &amp; Fees:            $53,884.62</pre>'],
+      ['Compare alternative origins (MX, VN, TW, DE)', '<p>Open a pre-loaded $120,000 industrial valve entry in the <a href="/hts?hts=8481.80.9050&amp;origin=CN&amp;val=120000&amp;mode=ocean">Chapter 84 HTS calculator</a> and share the permalink directly with procurement or finance.</p>'],
+    ],
+  },
+  {
+    slug: 'belgium-peppol-bis-3-b2b-einvoice-mandate-2026',
+    title: 'Belgium B2B E-Invoicing Mandate (2026): Peppol BIS Billing 3.0 UBL Guide',
+    description: 'Technical compliance guide for Belgium’s January 1, 2026 mandatory B2B e-invoicing law: Peppol BIS Billing 3.0 UBL 2.1 XML rules, KBO/CBE 0208 & BE VAT 9925 IDs, and validation.',
+    tool: '/einvoice',
+    sections: [
+      ['What Belgium mandates starting January 1, 2026', '<p>All Belgian VAT-registered businesses conducting domestic B2B transactions must issue and receive structured electronic invoices conforming to <strong>EN 16931</strong>, with <strong>Peppol BIS Billing 3.0 (OASIS UBL 2.1)</strong> over the Peppol network designated as the default national framework. Unstructured PDF invoices sent by email no longer satisfy B2B VAT invoicing law.</p>'],
+      ['Belgian CBE/KBO (0208) and VAT (9925) Peppol identifiers', '<p>Belgian entities register on the Peppol SMP directory using their 10-digit Crossroads Bank for Enterprises (<em>KBO / BCE</em>) number under EAS scheme <code>0208</code>, alongside their <code>BE0...</code> VAT identifier (<code>BT-31</code>) inside <code>PartyTaxScheme</code>:</p><pre>&lt;cac:AccountingSupplierParty&gt;\n  &lt;cac:Party&gt;\n    &lt;cbc:EndpointID schemeID="0208"&gt;0123456789&lt;/cbc:EndpointID&gt;\n    &lt;cac:PartyTaxScheme&gt;\n      &lt;cbc:CompanyID&gt;BE0123456789&lt;/cbc:CompanyID&gt;\n      &lt;cac:TaxScheme&gt;&lt;cbc:ID&gt;VAT&lt;/cbc:ID&gt;&lt;/cac:TaxScheme&gt;\n    &lt;/cac:PartyTaxScheme&gt;\n    &lt;cac:PartyLegalEntity&gt;\n      &lt;cbc:RegistrationName&gt;Antwerp Logistics NV&lt;/cbc:RegistrationName&gt;\n    &lt;/cac:PartyLegalEntity&gt;\n  &lt;/cac:Party&gt;\n&lt;/cac:AccountingSupplierParty&gt;</pre>'],
+      ['Pre-validate Belgian UBL 2.1 invoices before Peppol dispatch', '<p>Test your generated UBL 2.1 XML in the <a href="/einvoice">free Peppol BIS 3.0 &amp; EN 16931 validator</a>, or wire automated pre-flight checks into your ERP using <code>POST /api/einvoice</code> and the <a href="https://leijiexura.gumroad.com/l/ptrflj">EU E-Invoice n8n Automation Pack</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'france-factur-x-b2b-einvoice-mandate-2026',
+    title: 'France B2B E-Invoicing Mandate (2026–2027): Factur-X CII & PDP XML Guide',
+    description: 'Engineering guide to France’s 2026–2027 B2B e-invoicing rollout: September 2026 reception/large-enterprise deadline, Factur-X 1.0 UN/CEFACT CII XML requirements, and API validation.',
+    tool: '/einvoice',
+    sections: [
+      ['Key French B2B mandate milestones (Sept 2026 & Sept 2027)', '<ul><li><strong>September 1, 2026</strong> &mdash; <em>All</em> French VAT-liable businesses (including micro-enterprises and SMEs) must be able to <strong>receive</strong> structured e-invoices via an accredited <em>Plateforme de D&eacute;mat&eacute;rialisation Partenaire</em> (PDP), and Large + Mid-cap enterprises (<em>ETI</em>) must <strong>issue</strong> structured e-invoices.</li><li><strong>September 1, 2027</strong> &mdash; Mandatory structured emission extends to all SMEs and micro-enterprises.</li></ul>'],
+      ['The 3 core formats accepted by French PDPs (socle minimal)', '<p>Every accredited platform must accept <strong>Factur-X</strong> (PDF/A-3 embedding UN/CEFACT CII XML in the EN 16931 / EXTENDED profile), pure <strong>UBL 2.1</strong>, and pure <strong>UN/CEFACT CII</strong>. In Factur-X CII, verify the 11-character French VAT ID (<code>FR</code> + 2-char key + 9-digit SIREN) and <code>format="102"</code> date:</p><pre>&lt;ram:SellerTradeParty&gt;\n  &lt;ram:Name&gt;Lyon Cloud SAS&lt;/ram:Name&gt;\n  &lt;ram:SpecifiedLegalOrganization&gt;\n    &lt;ram:ID schemeID="0002"&gt;123456789&lt;/ram:ID&gt;\n  &lt;/ram:SpecifiedLegalOrganization&gt;\n  &lt;ram:SpecifiedTaxRegistration&gt;\n    &lt;ram:ID schemeID="VA"&gt;FR40123456789&lt;/ram:ID&gt;\n  &lt;/ram:SpecifiedTaxRegistration&gt;\n&lt;/ram:SellerTradeParty&gt;</pre>'],
+      ['Test Factur-X CII and UBL 2.1 payloads online', '<p>Click <strong>Valid Factur-X CII Preset</strong> in the <a href="/einvoice">free EN 16931 XML validator</a> to inspect a compliant French CII structure and verify <code>BR-CO-15</code> header summations in under 2ms.</p>'],
+    ],
+  },
+  {
+    slug: 'en16931-br-co-15-vat-rounding-error-fix',
+    title: 'Fix EN 16931 BR-CO-15 Monetary & VAT Rounding Errors in UBL and Factur-X',
+    description: 'Why summing line-level gross prices triggers Schematron rule BR-CO-15 rejections in Peppol UBL 2.1 and Factur-X CII, plus the exact document-level VAT rounding algorithm.',
+    tool: '/einvoice',
+    sections: [
+      ['Why your invoice fails BR-CO-15 by 0.01 EUR', '<p>EN 16931 rule <code>BR-CO-15</code> asserts strictly that <strong>Invoice total amount with VAT (<code>BT-112</code>) = Invoice total amount without VAT (<code>BT-109</code>) + Invoice total VAT amount in accounting currency (<code>BT-110</code>)</strong>. E-commerce carts that compute gross+VAT per line item, round each line to 2 decimals, and sum them into <code>TaxInclusiveAmount</code> routinely drift by <code>0.01–0.04 EUR</code> from document-level VAT!</p>'],
+      ['The EN 16931 document-level rounding algorithm', '<pre>// 1. Sum net line amounts (each rounded to 2 decimals)\nconst lineExtension = round2(lines.reduce((s, l) =&gt; s + round2(l.net), 0));\nconst taxExclusive = round2(lineExtension - docAllowances + docCharges);\n\n// 2. Group net basis by (taxCategory, ratePct) and round VAT ONCE per subtotal\nconst taxSubtotals = groupByVatRate(lines, docAllowances, docCharges).map((g) =&gt; ({\n  taxableAmount: round2(g.basis),\n  taxAmount: round2(round2(g.basis) * (g.ratePct / 100)),\n}));\n\n// 3. Sum rounded category VAT subtotals -&gt; guaranteed BR-CO-15 balance\nconst taxTotal = round2(taxSubtotals.reduce((s, t) =&gt; s + t.taxAmount, 0));\nconst taxInclusive = round2(taxExclusive + taxTotal);</pre>'],
+      ['Verify your XML totals before sending', '<p>Paste any UBL 2.1 or Factur-X CII invoice into the <a href="/einvoice">free EN 16931 XML validator</a> to check <code>BR-CO-15</code> and export a PR audit badge.</p>'],
+    ],
+  },
+  {
+    slug: 'supabase-rls-using-true-vulnerability-fix',
+    title: 'Why Supabase RLS USING (true) Leaks Your Database (And How to Fix It)',
+    description: 'How LLM-generated CREATE POLICY ... USING (true) exposes private Supabase tables via the public anon key, and how to replace it with cached (select auth.uid()) owner policies.',
+    tool: '/vibe',
+    sections: [
+      ['The illusion of "RLS Enabled" with USING (true)', '<p>When a developer runs <code>ALTER TABLE orders ENABLE ROW LEVEL SECURITY;</code> and asks an AI assistant to &ldquo;fix the permission error,&rdquo; LLMs frequently output:</p><pre>-- VULNERABLE: grants every anonymous visitor full read/write access!\nCREATE POLICY "Allow all" ON public.orders FOR ALL USING (true) WITH CHECK (true);</pre><p>The Supabase dashboard shows a green &ldquo;RLS Enabled&rdquo; badge, yet anyone who extracts <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> from your frontend bundle can dump or overwrite every row via PostgREST (<code>GET /rest/v1/orders?select=*</code>).</p>'],
+      ['Replace with least-privilege, initPlan-cached owner policies', '<p>Scope operations explicitly to <code>TO authenticated</code>, separate <code>SELECT/INSERT/UPDATE/DELETE</code> policies, and wrap <code>auth.uid()</code> in <code>(select auth.uid())</code> so PostgreSQL caches the JWT lookup once per query instead of re-evaluating per row:</p><pre>DROP POLICY IF EXISTS "Allow all" ON public.orders;\n\nCREATE POLICY "orders_select_own" ON public.orders\n  FOR SELECT TO authenticated\n  USING ((select auth.uid()) = user_id);\n\nCREATE POLICY "orders_insert_own" ON public.orders\n  FOR INSERT TO authenticated\n  WITH CHECK ((select auth.uid()) = user_id);</pre>'],
+      ['Audit all SQL migrations in CI', '<p>Paste your <code>supabase/migrations/*.sql</code> files into the <a href="/vibe">free Supabase RLS scanner</a>, enforce PR checks with <a href="https://github.com/leijiexuray-art/vibe-security-gate-action">Vibe Security Gate</a>, or grab production multi-tenant RLS templates in the <a href="https://leijiexura.gumroad.com/l/fmvdpx">VibeGate Launch Security Kit</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'creem-lemon-squeezy-webhook-hmac-verification-nextjs',
+    title: 'Verify Creem & Lemon Squeezy Webhook HMAC Signatures in Next.js App Router',
+    description: 'Copy-paste Next.js App Router TypeScript handler to verify Creem (creem-signature) and Lemon Squeezy (x-signature) HMAC-SHA256 webhooks safely using raw body and timingSafeEqual.',
+    tool: '/vibe',
+    sections: [
+      ['Never trust unverified checkout.completed POST payloads', '<p>Merchant-of-Record platforms like <strong>Creem</strong> and <strong>Lemon Squeezy</strong> sign every webhook payload with HMAC-SHA256 using your webhook signing secret. If your route calls <code>await req.json()</code> without verifying the signature header, any attacker can forge a fake <code>subscription.active</code> POST and unlock paid tiers for free.</p>'],
+      ['Production HMAC-SHA256 handler (Next.js App Router)', '<pre>import crypto from "node:crypto";\n\nexport async function POST(req: Request) {\n  const rawBody = await req.text(); // MUST read raw bytes, not req.json()\n  const signature = req.headers.get("creem-signature") ?? req.headers.get("x-signature") ?? "";\n  const secret = process.env.WEBHOOK_SIGNING_SECRET;\n  if (!secret || !signature) return new Response("Unauthorized", { status: 401 });\n\n  const digest = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");\n  const sigBuf = Buffer.from(signature, "utf8");\n  const digBuf = Buffer.from(digest, "utf8");\n  if (sigBuf.length !== digBuf.length || !crypto.timingSafeEqual(sigBuf, digBuf)) {\n    return new Response("Invalid signature", { status: 401 });\n  }\n\n  const event = JSON.parse(rawBody);\n  // Process event.id idempotently\n  return Response.json({ received: true });\n}</pre>'],
+      ['Why timingSafeEqual length checks matter', '<p><code>crypto.timingSafeEqual</code> throws a runtime TypeError if the attacker sends a signature of a different byte length than the hex digest &mdash; always check <code>sigBuf.length !== digBuf.length</code> first! Scan your payment routes now in the <a href="/vibe">free Vibe-Code security scanner</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'postgres-lock-timeout-prevent-migration-outages',
+    title: 'PostgreSQL lock_timeout: Stop a 5ms ALTER TABLE From Causing an Outage',
+    description: 'Why fast metadata DDL takes down busy PostgreSQL tables when queued behind a long SELECT, and how SET LOCAL lock_timeout with retry loops prevents lock-queue pileups.',
+    tool: '/sql',
+    sections: [
+      ['The hidden FIFO lock-queue pileup in PostgreSQL', '<p>Even a fast metadata-only <code>ALTER TABLE orders ADD COLUMN notes text;</code> requires a brief <code>ACCESS EXCLUSIVE</code> lock. If an analytics dashboard or pg_dump is mid-way through a 40-second <code>SELECT</code> on <code>orders</code>, your <code>ALTER TABLE</code> waits in the lock queue &mdash; and PostgreSQL blocks <strong>every new SELECT, INSERT, and UPDATE</strong> behind your waiting DDL! Your connection pool saturates in seconds.</p>'],
+      ['Always set a short lock_timeout with fast retries', '<pre>-- Fail fast in 2 seconds instead of stalling all app traffic!\nBEGIN;\nSET LOCAL lock_timeout = \'2s\';\nSET LOCAL statement_timeout = \'15s\';\n\nALTER TABLE public.orders ADD COLUMN notes text;\n\nCOMMIT;</pre><p>Wrap the migration step in a simple retry loop (3–5 attempts with backoff). If the table is busy, the <code>ALTER TABLE</code> aborts cleanly after 2 seconds, lets queued reads drain immediately, and succeeds on the next attempt.</p>'],
+      ['Combine lock_timeout with concurrent/expand-contract DDL', '<p><code>lock_timeout</code> only helps if the DDL operation itself finishes in milliseconds once acquired. Operations like plain <code>CREATE INDEX</code> or <code>ALTER COLUMN TYPE</code> hold locks for minutes even after acquiring them. Audit every SQL file first in the <a href="/sql">free PostgreSQL lock checker</a> or deploy the <a href="https://leijiexura.gumroad.com/l/czrwen">PostgreSQL &amp; OpenAPI CI Pro Kit</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'postgres-drop-index-concurrently-invalid-cleanup',
+    title: 'DROP INDEX CONCURRENTLY & How to Clean Up INVALID PostgreSQL Indexes',
+    description: 'Why plain DROP INDEX acquires an ACCESS EXCLUSIVE lock blocking reads and writes, how to detect dead INVALID indexes in pg_index, and how to clean them up safely.',
+    tool: '/sql',
+    sections: [
+      ['Plain DROP INDEX is more dangerous than plain CREATE INDEX', '<p>While a non-concurrent <code>CREATE INDEX</code> takes a <code>SHARE</code> lock (allowing <code>SELECT</code> reads while blocking writes), a plain <code>DROP INDEX idx_old;</code> acquires a full <strong><code>ACCESS EXCLUSIVE</code></strong> lock &mdash; blocking <em>both</em> reads and writes if any long transaction touches the table! Always drop production indexes concurrently:</p><pre>-- Must run outside a transaction block\nDROP INDEX CONCURRENTLY IF EXISTS idx_orders_legacy_status;</pre>'],
+      ['Find and remove dead INVALID indexes after failed builds', '<p>When a <code>CREATE INDEX CONCURRENTLY</code> fails (for example due to a unique violation or deadlock), PostgreSQL leaves an <code>INVALID</code> index stub behind. Worse: PostgreSQL still pays write overhead updating that invalid index on every <code>INSERT/UPDATE</code> while the query planner refuses to use it for reads! Detect them with:</p><pre>SELECT schemaname, tablename, indexname\nFROM pg_indexes i\nJOIN pg_class c ON c.relname = i.indexname\nJOIN pg_index ix ON ix.indexrelid = c.oid\nWHERE NOT ix.indisvalid;</pre><p>Fix by running <code>REINDEX INDEX CONCURRENTLY &lt;name&gt;;</code> (PostgreSQL 12+) or <code>DROP INDEX CONCURRENTLY &lt;name&gt;;</code> and re-creating.</p>'],
+      ['Block unsafe DROP INDEX in pull requests', '<p>Test your SQL migrations in the <a href="/sql">free PostgreSQL lock checker</a> or add the open-source <a href="https://github.com/leijiexuray-art/sql-migration-safety-gate-action">SQL Migration Safety Gate</a> GitHub Action.</p>'],
+    ],
+  },
+  {
+    slug: 'openapi-semver-major-minor-patch-rules',
+    title: 'OpenAPI SemVer Rules: When to Bump MAJOR, MINOR, or PATCH on REST APIs',
+    description: 'Deterministic Semantic Versioning rules for OpenAPI 3.0 and 3.1 specifications: map endpoint, parameter, requestBody, response, and security diffs to MAJOR, MINOR, or PATCH bumps.',
+    tool: '/openapi',
+    sections: [
+      ['MAJOR version bump (Breaking contract changes)', '<p>Increment <code>MAJOR</code> (or introduce a new <code>/v2/</code> route prefix) whenever existing, compliant API clients could fail without changing their code:</p><ul><li>Removing a path or HTTP operation (<code>OPENAPI_ENDPOINT_REMOVED</code>).</li><li>Adding a new <code>required: true</code> path, query, header, or cookie parameter, or promoting an optional parameter to required.</li><li>Adding a new property to <code>requestBody</code> JSON Schema <code>required[]</code>, or narrowing allowed request enum values.</li><li>Removing a <code>2xx</code> status code, removing a guaranteed response field, or changing a response field&rsquo;s <code>type</code>.</li></ul>'],
+      ['MINOR vs PATCH version bumps (Backward-compatible)', '<ul><li><strong>MINOR (Additive)</strong> &mdash; Adding a new endpoint/method, adding an optional request parameter or body property with a sensible server default, or adding new properties to a <code>2xx</code> response object (assuming clients ignore unknown fields per Postel&rsquo;s Law).</li><li><strong>PATCH (Documentation-only)</strong> &mdash; Updating <code>summary</code>, <code>description</code>, <code>examples</code>, or external docs links with zero wire-protocol change.</li></ul>'],
+      ['Compute SemVer impact deterministically in CI', '<p>Paste your previous release and release-candidate specs into the <a href="/openapi">free OpenAPI Breaking Diff Auditor</a> (zero breaking findings = safe for <code>MINOR/PATCH</code>), or enforce automated PR checks with <a href="https://github.com/leijiexuray-art/openapi-breaking-diff-gate-action">OpenAPI Breaking Diff Gate</a>.</p>'],
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
