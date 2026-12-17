@@ -9,7 +9,7 @@ export const SITE = {
 export const INDEXNOW_KEY = '7f3c9a1e5b2d4c8f9a6e0b1d3c5f7a92';
 
 // Paste the Google Search Console "HTML tag" content value here after adding the property.
-export const GOOGLE_SITE_VERIFICATION = '';
+export const GOOGLE_SITE_VERIFICATION = 'hJl-S9krADDUff7QPmabvEhb82qbBSIusz-w1FPMbIY';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -312,6 +312,7 @@ export function handleSeoRoute(url) {
   if (p === '/robots.txt') return text(renderRobots(), 'text/plain; charset=utf-8');
   if (p === '/sitemap.xml') return text(renderSitemap(), 'application/xml; charset=utf-8');
   if (p === `/${INDEXNOW_KEY}.txt`) return text(INDEXNOW_KEY, 'text/plain; charset=utf-8');
+  if (p === '/googlea2f8dfc458610f87.html') return text('google-site-verification: googlea2f8dfc458610f87.html', 'text/html; charset=utf-8');
   if (p === '/guides') return text(renderGuidesIndex(), 'text/html; charset=utf-8');
   if (p.startsWith('/guides/')) {
     const html = renderGuide(p.slice('/guides/'.length));
