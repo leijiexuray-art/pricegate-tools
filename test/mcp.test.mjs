@@ -41,6 +41,13 @@ test('MCP initialize handshake, notifications/initialized 202, and SSE GET 405 c
   const wellKnown = await app.fetch(new Request(`${BASE}/.well-known/mcp.json`));
   assert.equal(wellKnown.status, 200);
   assert.equal((await wellKnown.json()).authentication, 'none');
+
+  const llmsTxt = await app.fetch(new Request(`${BASE}/llms.txt`));
+  assert.equal(llmsTxt.status, 200);
+  const llmsBody = await llmsTxt.text();
+  assert.ok(llmsBody.includes(`${BASE}/mcp`));
+  assert.ok(llmsBody.includes('calc_us_hts_duty'));
+  assert.ok(llmsBody.includes('/guides/factur-x-en16931-xml-validation-checklist'));
 });
 
 test('MCP tools/list returns all 5 annotated tools and tools/call executes all 5 engines', async () => {

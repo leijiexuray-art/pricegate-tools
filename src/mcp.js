@@ -1,5 +1,5 @@
 import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice } from './engines.js';
-import { SITE } from './seo.js';
+import { SITE, GUIDES } from './seo.js';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -172,8 +172,50 @@ function handleRpcMessage(msg) {
   return rpcErr(id, -32601, `Method not found: ${method}`);
 }
 
+export function renderLlmsTxt() {
+  const lines = [
+    `# ${SITE.name}`,
+    '',
+    `> Deterministic, <2ms Cloudflare Workers web tools, CORS JSON REST APIs, and a Zero-Auth Remote Model Context Protocol (MCP) server (${SITE.origin}/mcp) for US HTS Tariff Stacking (MFN, Section 301, Section 232, MPF, HMF, IEEPA), EU EN 16931 E-Invoice XML Validation (Factur-X, ZUGFeRD, Peppol BIS 3.0, XRechnung), PostgreSQL Zero-Downtime Migration Lock Auditing, OpenAPI 3.x Breaking-Change & Security Diffing, and Supabase RLS / Next.js Security Scanning.`,
+    '',
+    '## Remote MCP Server (Streamable HTTP, No Authentication Required)',
+    `- Endpoint: ${SITE.origin}/mcp`,
+    `- Discovery Card: ${SITE.origin}/.well-known/mcp.json`,
+    `- OpenAPI 3.1 Spec: ${SITE.origin}/openapi.json`,
+    `- Claude Code Quickstart: \`claude mcp add --transport http pricegate ${SITE.origin}/mcp\``,
+    ...MCP_TOOLS.map((t) => `- Tool \`${t.name}\`: ${t.description}`),
+    '',
+    '## Interactive Web Tools & Stateless JSON APIs',
+    `- [US HTS Tariff & IEEPA Duty Stack Calculator](${SITE.origin}/hts): \`POST ${SITE.origin}/api/hts\``,
+    `- [EU Factur-X & Peppol EN 16931 XML Validator](${SITE.origin}/einvoice): \`POST ${SITE.origin}/api/einvoice\``,
+    `- [PostgreSQL Migration Lock-Risk Checker](${SITE.origin}/sql): \`POST ${SITE.origin}/api/sql\``,
+    `- [OpenAPI 3.x Breaking-Change & Security Gate](${SITE.origin}/openapi): \`POST ${SITE.origin}/api/openapi\``,
+    `- [Supabase RLS & Vibe-Coded App Security Scanner](${SITE.origin}/vibe): \`POST ${SITE.origin}/api/vibe\``,
+    '',
+    '## Engineering & Trade Compliance Guides',
+    ...GUIDES.map((g) => `- [${g.title}](${SITE.origin}/guides/${g.slug}): ${g.description}`),
+    '',
+    '## Open-Source CI GitHub Actions & Automation Packs',
+    '- [SQL Migration Safety Gate GitHub Action](https://github.com/leijiexuray-art/sql-migration-safety-gate-action)',
+    '- [OpenAPI Breaking-Diff Gate GitHub Action](https://github.com/leijiexuray-art/openapi-breaking-diff-gate-action)',
+    '- [Vibe Security Gate GitHub Action](https://github.com/leijiexuray-art/vibe-security-gate-action)',
+    '- [PriceGate Apify Store Actors & Managed Scraper MCP](https://apify.com/pricegate)',
+    '- [VibeGate Launch Security Kit ($19)](https://leijiexura.gumroad.com/l/fmvdpx)',
+    '- [Cross-Border Tariff, EU E-Invoice & Pricing n8n Pack ($29)](https://leijiexura.gumroad.com/l/ptrflj)',
+    '- [PostgreSQL Lock-Gate & OpenAPI CI Pro Kit ($29)](https://leijiexura.gumroad.com/l/czrwen)',
+    '',
+  ];
+  return lines.join('\n');
+}
+
 export async function handleMcpRoute(request, url) {
   const method = request.method.toUpperCase();
+
+  if (url.pathname === '/llms.txt') {
+    if (method !== 'GET' && method !== 'HEAD') return jsonRes({ error: 'Method Not Allowed' }, 405);
+    const headers = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' };
+    return new Response(method === 'HEAD' ? null : renderLlmsTxt(), { status: 200, headers });
+  }
 
   if (url.pathname === '/.well-known/mcp.json') {
     if (method === 'OPTIONS') return new Response(null, { status: 204, headers: MCP_HEADERS });
