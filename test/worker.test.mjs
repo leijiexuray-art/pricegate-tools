@@ -454,12 +454,19 @@ test('Worker HTML routes: /, /hts, /sql, /vibe, /openapi, /einvoice return 200 S
     ['/', 'href="/openapi"'],
     ['/', 'href="/einvoice"'],
     ['/hts', 'US HTS Tariff'],
+    ['/hts', 'Copy Shareable Link'],
+    ['/hts', 'Copy Markdown Table'],
+    ['/hts', 'URLSearchParams(location.search)'],
     ['/sql', 'PostgreSQL Migration Lock-Risk Checker'],
+    ['/sql', 'Copy PR Markdown Badge &amp; Report'],
     ['/vibe', 'Vibe-Coded App Security'],
+    ['/vibe', 'Copy PR Markdown Badge &amp; Report'],
     ['/openapi', 'Clean Safe Spec Preset'],
     ['/openapi', 'openapi-breaking-diff-gate-action'],
+    ['/openapi', 'Copy PR Markdown Badge &amp; Report'],
     ['/einvoice', 'Valid Peppol UBL Preset'],
     ['/einvoice', 'Valid Factur-X CII Preset'],
+    ['/einvoice', 'Copy PR Markdown Badge &amp; Report'],
   ]) {
     const res = await worker.fetch(new Request(`${BASE}${path}`));
     assert.equal(res.status, 200, `Expected 200 for ${path}`);

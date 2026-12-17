@@ -18,6 +18,10 @@ Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API & Free Inter
 | **OpenAPI 3.x Breaking Diff & Security Gate** | [`/openapi`](https://pricegate-tools.leijiexuray.workers.dev/openapi) | Removed endpoints/methods, newly required query/path/header/cookie params, newly required `requestBody` properties, removed/narrowed `2xx` schemas, `security: []` auth regressions, `http://` / wildcard servers |
 | **EU Factur-X & Peppol EN 16931 Validator** | [`/einvoice`](https://pricegate-tools.leijiexuray.workers.dev/einvoice) | Validates both **UBL 2.1** (Peppol BIS Billing 3.0 / XRechnung UBL) and **UN/CEFACT CII** (Factur-X 1.0 / ZUGFeRD 2.x / XRechnung CII) XML against mandatory `BT-*` fields, EU VAT syntax, and `BR-CO-15` monetary totals |
 
+- **Shareable Permalinks & GitHub PR Markdown Reports**:
+  - `/hts` supports stateless pre-filled URL permalinks (e.g. [`/hts?hts=7308.90.9590&origin=CN&val=50000&mode=ocean`](https://pricegate-tools.leijiexuray.workers.dev/hts?hts=7308.90.9590&origin=CN&val=50000&mode=ocean)) that auto-calculate on load, plus **Copy Shareable Link** and **Copy Markdown Table** buttons.
+  - `/sql`, `/vibe`, `/openapi`, and `/einvoice` include **Copy PR Markdown Badge & Report** buttons for 1-click GitHub Pull Request audit summaries.
+
 ---
 
 ## 2. CORS-Enabled JSON REST API (`curl` Examples)
@@ -90,33 +94,45 @@ curl -sS -X POST https://pricegate-tools.leijiexuray.workers.dev/api/einvoice \
 
 ---
 
-## 3. Technical & Compliance Guides (`/guides` — 18 Articles)
+## 3. Technical & Compliance Guides (`/guides` — 30 Articles)
 
-Browse all guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides`](https://pricegate-tools.leijiexuray.workers.dev/guides):
+Browse all 30 guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides`](https://pricegate-tools.leijiexuray.workers.dev/guides):
 
-- **EU EN 16931 E-Invoicing (`/einvoice`)**
+- **EU EN 16931 E-Invoicing (`/einvoice` — 6 Guides)**
   - [Factur-X & ZUGFeRD EN 16931 XML Validation Checklist (UN/CEFACT CII)](https://pricegate-tools.leijiexuray.workers.dev/guides/factur-x-en16931-xml-validation-checklist)
   - [Peppol BIS Billing 3.0 UBL 2.1 Invoice Errors Explained](https://pricegate-tools.leijiexuray.workers.dev/guides/peppol-bis-3-ubl-invoice-errors-explained)
   - [Germany B2B E-Invoicing Mandate: XRechnung vs ZUGFeRD Technical Guide](https://pricegate-tools.leijiexuray.workers.dev/guides/germany-xrechnung-zugferd-b2b-einvoice-mandate)
-- **OpenAPI Contract & API Security Gates (`/openapi`)**
+  - [Belgium B2B E-Invoicing Mandate (2026): Peppol BIS Billing 3.0 UBL Guide](https://pricegate-tools.leijiexuray.workers.dev/guides/belgium-peppol-bis-3-b2b-einvoice-mandate-2026)
+  - [France B2B E-Invoicing Mandate (2026–2027): Factur-X CII & PDP XML Guide](https://pricegate-tools.leijiexuray.workers.dev/guides/france-factur-x-b2b-einvoice-mandate-2026)
+  - [Fix EN 16931 BR-CO-15 Monetary & VAT Rounding Errors in UBL and Factur-X](https://pricegate-tools.leijiexuray.workers.dev/guides/en16931-br-co-15-vat-rounding-error-fix)
+- **OpenAPI Contract & API Security Gates (`/openapi` — 3 Guides)**
   - [OpenAPI Breaking Changes Checklist: Gate Contract Regressions in CI](https://pricegate-tools.leijiexuray.workers.dev/guides/openapi-breaking-changes-checklist-ci)
   - [OpenAPI Security Audit: Catch Missing Auth Schemes & `security: []` Overrides](https://pricegate-tools.leijiexuray.workers.dev/guides/openapi-security-audit-missing-auth-schemes)
-- **US HTS Tariffs, Section 301/232 & IEEPA (`/hts`)**
+  - [OpenAPI SemVer Rules: When to Bump MAJOR, MINOR, or PATCH on REST APIs](https://pricegate-tools.leijiexuray.workers.dev/guides/openapi-semver-major-minor-patch-rules)
+- **US HTS Tariffs, Industry Chapters & IEEPA (`/hts` — 9 Guides)**
   - [How to Estimate Section 301 Tariffs on China Imports](https://pricegate-tools.leijiexuray.workers.dev/guides/section-301-tariff-calculator-china-imports)
   - [MPF and HMF Customs Fees Explained (With Minimum and Maximum Caps)](https://pricegate-tools.leijiexuray.workers.dev/guides/mpf-hmf-customs-fees-explained)
   - [2025–2026 IEEPA Tariff Refund Eligibility Check: CBP Form 7501 Guide](https://pricegate-tools.leijiexuray.workers.dev/guides/ieepa-tariff-refund-eligibility-check)
   - [Section 232 Steel & Aluminum Derivative Tariffs: How Duty Stacking Works](https://pricegate-tools.leijiexuray.workers.dev/guides/section-232-steel-aluminum-derivative-tariffs)
   - [Amazon FBA China Import Landed Cost Formula (With MPF Min/Max Traps)](https://pricegate-tools.leijiexuray.workers.dev/guides/amazon-fba-china-import-landed-cost-formula)
-- **Zero-Downtime PostgreSQL Migrations (`/sql`)**
+  - [HTS Chapter 85 Tariffs: Lithium-Ion Batteries, Solar, Semiconductors & Electronics](https://pricegate-tools.leijiexuray.workers.dev/guides/hts-chapter-85-electronics-lithium-battery-tariffs)
+  - [HTS Chapter 73 & 76 Steel and Aluminum Section 232 Tariff Calculator Guide](https://pricegate-tools.leijiexuray.workers.dev/guides/hts-chapter-73-steel-aluminum-section-232-calculator)
+  - [HTS Chapter 94 Furniture, Seating & LED Lighting Tariffs on China Imports](https://pricegate-tools.leijiexuray.workers.dev/guides/hts-chapter-94-furniture-lighting-china-tariffs)
+  - [HTS Chapter 84 Industrial Machinery, Pumps, Valves & CNC Parts Tariffs](https://pricegate-tools.leijiexuray.workers.dev/guides/hts-chapter-84-machinery-industrial-parts-tariffs)
+- **Zero-Downtime PostgreSQL Migrations (`/sql` — 6 Guides)**
   - [`CREATE INDEX CONCURRENTLY`: Add PostgreSQL Indexes Without Blocking Writes](https://pricegate-tools.leijiexuray.workers.dev/guides/postgres-create-index-concurrently)
   - [Add `NOT NULL` and Change Column Types in PostgreSQL Without Downtime](https://pricegate-tools.leijiexuray.workers.dev/guides/postgres-add-not-null-without-downtime)
   - [PostgreSQL `ALTER COLUMN TYPE` Without a Full Table Rewrite (Expand & Contract)](https://pricegate-tools.leijiexuray.workers.dev/guides/postgres-alter-column-type-without-table-rewrite)
   - [How to Run `CREATE INDEX CONCURRENTLY` in Alembic and Prisma Without Failures](https://pricegate-tools.leijiexuray.workers.dev/guides/alembic-prisma-create-index-concurrently)
-- **Supabase RLS, Webhooks & AI Route Security (`/vibe`)**
+  - [PostgreSQL `lock_timeout`: Stop a 5ms `ALTER TABLE` From Causing an Outage](https://pricegate-tools.leijiexuray.workers.dev/guides/postgres-lock-timeout-prevent-migration-outages)
+  - [`DROP INDEX CONCURRENTLY` & How to Clean Up `INVALID` PostgreSQL Indexes](https://pricegate-tools.leijiexuray.workers.dev/guides/postgres-drop-index-concurrently-invalid-cleanup)
+- **Supabase RLS, Webhooks & AI Route Security (`/vibe` — 6 Guides)**
   - [Supabase RLS Checklist Before You Launch](https://pricegate-tools.leijiexuray.workers.dev/guides/supabase-rls-checklist)
   - [Verify Stripe Webhook Signatures in the Next.js App Router](https://pricegate-tools.leijiexuray.workers.dev/guides/verify-stripe-webhook-signature-nextjs)
   - [Fix Exposed Supabase `service_role` Keys in Next.js Client Bundles](https://pricegate-tools.leijiexuray.workers.dev/guides/fix-exposed-supabase-service-role-key-nextjs)
   - [Protect Next.js OpenAI & Anthropic API Routes From Bot Credit Drain](https://pricegate-tools.leijiexuray.workers.dev/guides/protect-nextjs-ai-api-routes-from-credit-drain)
+  - [Why Supabase RLS `USING (true)` Leaks Your Database (And How to Fix It)](https://pricegate-tools.leijiexuray.workers.dev/guides/supabase-rls-using-true-vulnerability-fix)
+  - [Verify Creem & Lemon Squeezy Webhook HMAC Signatures in Next.js App Router](https://pricegate-tools.leijiexuray.workers.dev/guides/creem-lemon-squeezy-webhook-hmac-verification-nextjs)
 
 ---
 

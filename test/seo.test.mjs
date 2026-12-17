@@ -19,10 +19,10 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 25 indexed URLs (home, 5 tools, guides index and 18 guides)', async () => {
+test('sitemap.xml lists all 37 indexed URLs (home, 5 tools, guides index and 30 guides)', async () => {
   assert.equal(SITE.lastmod, '2026-12-18');
-  assert.equal(GUIDES.length, 18);
-  assert.equal(allUrls().length, 25);
+  assert.equal(GUIDES.length, 30);
+  assert.equal(allUrls().length, 37);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
@@ -31,7 +31,7 @@ test('sitemap.xml lists all 25 indexed URLs (home, 5 tools, guides index and 18 
   for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 25);
+  assert.equal((xml.match(/<url>/g) || []).length, 37);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
@@ -54,7 +54,7 @@ test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ
   }
 });
 
-test('guides index and all 18 expected guide slugs render with TechArticle JSON-LD and tool link', async () => {
+test('guides index and all 30 expected guide slugs render with TechArticle JSON-LD and tool link', async () => {
   const expectedSlugs = [
     'section-301-tariff-calculator-china-imports',
     'mpf-hmf-customs-fees-explained',
@@ -74,6 +74,18 @@ test('guides index and all 18 expected guide slugs render with TechArticle JSON-
     'alembic-prisma-create-index-concurrently',
     'fix-exposed-supabase-service-role-key-nextjs',
     'protect-nextjs-ai-api-routes-from-credit-drain',
+    'hts-chapter-85-electronics-lithium-battery-tariffs',
+    'hts-chapter-73-steel-aluminum-section-232-calculator',
+    'hts-chapter-94-furniture-lighting-china-tariffs',
+    'hts-chapter-84-machinery-industrial-parts-tariffs',
+    'belgium-peppol-bis-3-b2b-einvoice-mandate-2026',
+    'france-factur-x-b2b-einvoice-mandate-2026',
+    'en16931-br-co-15-vat-rounding-error-fix',
+    'supabase-rls-using-true-vulnerability-fix',
+    'creem-lemon-squeezy-webhook-hmac-verification-nextjs',
+    'postgres-lock-timeout-prevent-migration-outages',
+    'postgres-drop-index-concurrently-invalid-cleanup',
+    'openapi-semver-major-minor-patch-rules',
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
 
