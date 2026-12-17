@@ -3,7 +3,7 @@
 export const SITE = {
   origin: 'https://pricegate-tools.leijiexuray.workers.dev',
   name: 'PriceGate Edge Tools',
-  lastmod: '2026-12-17',
+  lastmod: '2026-12-18',
 };
 
 export const INDEXNOW_KEY = '7f3c9a1e5b2d4c8f9a6e0b1d3c5f7a92';
@@ -18,13 +18,13 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // ---------------------------------------------------------------------------
 export const TOOL_PAGES = {
   '/': {
-    title: 'PriceGate Edge Tools — Free US HTS Tariff, PostgreSQL Lock & Supabase Security Scanners',
-    description: 'Free online tools and JSON APIs: US HTS duty stack calculator (MFN, Section 301/232, MPF, HMF), PostgreSQL migration lock checker, and Supabase RLS security scanner.',
+    title: 'PriceGate Edge Tools — Free US HTS Tariff, EU E-Invoice, OpenAPI Diff, PG Lock & Supabase Scanners',
+    description: 'Free online tools and JSON APIs: US HTS duty stack calculator, EU EN 16931 Factur-X/Peppol XML validator, OpenAPI breaking diff checker, PostgreSQL migration lock auditor, and Supabase RLS scanner.',
     appName: null,
     faqs: [
-      ['Are these tools free?', 'Yes. The web tools and the JSON API endpoints are free to use and run on Cloudflare Workers. No signup is required.'],
-      ['Do you store the data I paste?', 'No. Inputs are processed in memory for the single request and are not stored or logged by the tools.'],
-      ['Can I call the tools from code?', 'Yes. Each tool has a CORS-enabled POST endpoint (/api/hts, /api/sql, /api/vibe) documented in the OpenAPI 3.1 spec at /openapi.json.'],
+      ['Are these tools free?', 'Yes. All 5 web tools and their JSON API endpoints are free to use on Cloudflare Workers with no signup required.'],
+      ['Do you store the data I paste?', 'No. Inputs (SQL, code, OpenAPI specs, e-invoice XML) are processed in memory for the single request and are never stored or logged.'],
+      ['Can I call the tools from code or CI?', 'Yes. Every tool exposes a CORS-enabled POST endpoint (/api/hts, /api/sql, /api/vibe, /api/openapi, /api/einvoice) documented in the OpenAPI 3.1 spec at /openapi.json.'],
     ],
   },
   '/hts': {
@@ -61,6 +61,30 @@ export const TOOL_PAGES = {
       ['Is USING (true) safe?', 'Only for data that is intentionally public and read-only. For user data, scope policies to the owner, for example USING (auth.uid() = user_id).'],
       ['Why must webhooks use the raw body?', 'Signature verification (for example stripe.webhooks.constructEvent) is computed over the exact raw request bytes. Parsing JSON first changes the payload and breaks verification.'],
       ['Can the service_role key be used in the browser?', 'No. The service_role key bypasses RLS entirely. Keep it on the server only and never prefix it with NEXT_PUBLIC_ or VITE_.'],
+    ],
+  },
+  '/openapi': {
+    title: 'Free OpenAPI 3.x Breaking Change Checker & API Security Auditor',
+    description: 'Compare Old vs New OpenAPI 3.0/3.1 JSON specs to catch removed endpoints, newly required query/body parameters, narrowed 2xx response schemas, removed auth schemes, and insecure HTTP servers.',
+    appName: 'OpenAPI Breaking Diff & Security Auditor',
+    category: 'DeveloperApplication',
+    faqs: [
+      ['What counts as a breaking change in OpenAPI 3.x?', 'Removing a path or HTTP method, adding a new required query/path/header/cookie parameter, adding a required requestBody property, or removing/changing the type of a 2xx response property all break existing API consumers.'],
+      ['How do I evolve an OpenAPI contract safely?', 'Use additive changes: add optional request parameters with server-side defaults, add new optional fields to 2xx responses, and mark old endpoints deprecated: true before sunsetting them in a new versioned path.'],
+      ['How does security: [] create an API vulnerability?', 'In OpenAPI 3.x, an operation-level security: [] (or an empty {} object inside security) overrides the global security requirement and documents the endpoint as unauthenticated. State-mutating POST, PUT, PATCH and DELETE routes should always enforce an explicit security scheme.'],
+      ['Can I run this OpenAPI diff gate in GitHub Actions?', 'Yes. Call POST /api/openapi from any CI runner or add the open-source openapi-breaking-diff-gate-action workflow to block breaking contract PRs automatically.'],
+    ],
+  },
+  '/einvoice': {
+    title: 'Free EU Factur-X, ZUGFeRD & Peppol BIS 3.0 EN 16931 XML Validator',
+    description: 'Validate EU EN 16931 e-invoice XML online: supports both UBL 2.1 (Peppol BIS Billing 3.0, XRechnung UBL) and UN/CEFACT CII (Factur-X 1.0, ZUGFeRD 2.x, XRechnung CII) with BR-CO-15 total checks.',
+    appName: 'EU Factur-X & Peppol EN 16931 XML Validator',
+    category: 'FinanceApplication',
+    faqs: [
+      ['Which EU e-invoice XML syntaxes are supported?', 'The validator supports both EN 16931 syntaxes: OASIS UBL 2.1 (<Invoice>, used by Peppol BIS Billing 3.0 and XRechnung UBL) and UN/CEFACT Cross Industry Invoice (<rsm:CrossIndustryInvoice>, used by Factur-X 1.0, ZUGFeRD 2.x and XRechnung CII).'],
+      ['What is rule BR-CO-15 in EN 16931?', 'BR-CO-15 requires that the Invoice total amount with VAT (BT-112, TaxInclusiveAmount / GrandTotalAmount) equals the Invoice total amount without VAT (BT-109) plus the Invoice total VAT amount (BT-110). Even a few cents of rounding drift causes Peppol and tax portal rejection.'],
+      ['Why do Factur-X CII dates fail validation?', 'UN/CEFACT CII requires issue dates inside <udt:DateTimeString format="102"> formatted as 8 digits (YYYYMMDD), whereas UBL 2.1 requires <cbc:IssueDate> formatted with hyphens (YYYY-MM-DD). Mixing the two formats is a top rejection error.'],
+      ['Is my invoice XML stored on your server?', 'No. Validation executes deterministically in memory on a Cloudflare Worker in under 2ms with zero database, logging, or data retention.'],
     ],
   },
 };
@@ -139,6 +163,149 @@ export const GUIDES = [
       ['Correct handler', '<pre>export async function POST(req: Request) {\n  const body = await req.text();\n  const sig = req.headers.get("stripe-signature") ?? "";\n  const event = stripe.webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOOK_SECRET!);\n  // handle event.type idempotently\n  return new Response("ok");\n}</pre>'],
       ['Also do this', '<ul><li>Store processed event IDs to make handlers idempotent.</li><li>Return 2xx quickly and do heavy work asynchronously.</li><li>Never log the webhook secret.</li></ul>'],
       ['Scan your route', '<p>The <a href="/vibe">free scanner</a> flags webhook handlers that parse the body without verifying a signature.</p>'],
+    ],
+  },
+  {
+    slug: 'factur-x-en16931-xml-validation-checklist',
+    title: 'Factur-X & ZUGFeRD EN 16931 XML Validation Checklist (UN/CEFACT CII)',
+    description: 'Pre-flight checklist for Factur-X 1.0 and ZUGFeRD 2.x UN/CEFACT CrossIndustryInvoice XML files: guideline IDs, format="102" dates, schemeID="VA" VAT numbers, and BR-CO-15 totals.',
+    tool: '/einvoice',
+    sections: [
+      ['1. Verify the CII root and EN 16931 guideline context (BT-24)', '<p>Every Factur-X 1.0 (EN 16931 / Comfort profile) and ZUGFeRD 2.x XML file embedded inside a PDF/A-3 invoice uses the UN/CEFACT <code>rsm:CrossIndustryInvoice</code> root and must declare its specification identifier in <code>BT-24</code>:</p><pre>&lt;rsm:ExchangedDocumentContext&gt;\n  &lt;ram:GuidelineSpecifiedDocumentContextParameter&gt;\n    &lt;ram:ID&gt;urn:cen.eu:en16931:2017&lt;/ram:ID&gt;\n  &lt;/ram:GuidelineSpecifiedDocumentContextParameter&gt;\n&lt;/rsm:ExchangedDocumentContext&gt;</pre>'],
+      ['2. Format IssueDateTime as YYYYMMDD with format="102" (BT-2)', '<p>Unlike UBL 2.1 (which uses <code>YYYY-MM-DD</code>), CII mandates compact 8-digit dates tagged with attribute <code>format="102"</code>. Using hyphens or omitting <code>format="102"</code> fails XSD and Schematron checks immediately:</p><pre>&lt;rsm:ExchangedDocument&gt;\n  &lt;ram:ID&gt;FX-2026-0401&lt;/ram:ID&gt;\n  &lt;ram:IssueDateTime&gt;\n    &lt;udt:DateTimeString format="102"&gt;20261218&lt;/udt:DateTimeString&gt;\n  &lt;/ram:IssueDateTime&gt;\n&lt;/rsm:ExchangedDocument&gt;</pre>'],
+      ['3. Tag Seller VAT with schemeID="VA" (BT-31)', '<p>Under <code>ram:SellerTradeParty</code>, your EU VAT registration number must begin with its 2-letter ISO country prefix (e.g. <code>FR</code>, <code>DE</code>, <code>NL</code>) and carry <code>schemeID="VA"</code> (distinct from <code>schemeID="FC"</code> local fiscal numbers):</p><pre>&lt;ram:SpecifiedTaxRegistration&gt;\n  &lt;ram:ID schemeID="VA"&gt;FR12345678901&lt;/ram:ID&gt;\n&lt;/ram:SpecifiedTaxRegistration&gt;</pre>'],
+      ['4. Reconcile BR-CO-15 header monetary totals before PDF embedding', '<p>Ensure <code>TaxBasisTotalAmount + TaxTotalAmount == GrandTotalAmount</code> and at least one <code>ram:IncludedSupplyChainTradeLineItem</code> exists. Test your extracted XML in the <a href="/einvoice">free EN 16931 validator</a>, or automate ERP pre-validation with the <a href="https://leijiexura.gumroad.com/l/ptrflj">Tariff &amp; EU E-Invoice n8n Pack</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'peppol-bis-3-ubl-invoice-errors-explained',
+    title: 'Peppol BIS Billing 3.0 UBL 2.1 Invoice Errors Explained (And How to Fix Them)',
+    description: 'Fix the most common Peppol BIS Billing 3.0 UBL 2.1 rejection errors: missing CustomizationID/ProfileID, PartyTaxScheme VAT formatting, BR-CO-15 rounding drift, and missing line items.',
+    tool: '/einvoice',
+    sections: [
+      ['Missing CustomizationID and ProfileID (BT-24 & BT-23)', '<p>Peppol Access Points reject UBL 2.1 <code>&lt;Invoice&gt;</code> documents that omit the Peppol BIS 3.0 CIUS specification and process identifiers right below the root element:</p><pre>&lt;cbc:CustomizationID&gt;urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0&lt;/cbc:CustomizationID&gt;\n&lt;cbc:ProfileID&gt;urn:fdc:peppol.eu:2017:poacc:billing:01:1.0&lt;/cbc:ProfileID&gt;</pre>'],
+      ['Putting Seller VAT in PartyLegalEntity instead of PartyTaxScheme (BT-31)', '<p>A frequent UBL mistake is placing the VAT number only inside <code>PartyLegalEntity/cbc:CompanyID</code> (which is <code>BT-30</code>, the commercial register number). Peppol requires <code>BT-31</code> inside <code>cac:PartyTaxScheme</code> with <code>TaxScheme/cbc:ID</code> set to <code>VAT</code>:</p><pre>&lt;cac:PartyTaxScheme&gt;\n  &lt;cbc:CompanyID&gt;DE123456789&lt;/cbc:CompanyID&gt;\n  &lt;cac:TaxScheme&gt;&lt;cbc:ID&gt;VAT&lt;/cbc:ID&gt;&lt;/cac:TaxScheme&gt;\n&lt;/cac:PartyTaxScheme&gt;</pre>'],
+      ['BR-CO-15 LegalMonetaryTotal rounding mismatches', '<p>Calculate VAT per tax category subtotal first, round to 2 decimals, and sum into <code>TaxInclusiveAmount = TaxExclusiveAmount + TaxTotal/TaxAmount</code>. Summing unrounded line-level gross numbers causes <code>0.01–0.05 EUR</code> drift that triggers <code>BR-CO-15</code>.</p>'],
+      ['Validate UBL 2.1 in <2ms', '<p>Paste your Peppol UBL XML into the <a href="/einvoice">free Peppol &amp; EN 16931 validator</a> or batch-validate thousands of supplier invoices via the <a href="https://apify.com/pricegate/pricegate-6">PriceGate E-Invoice Apify Actor</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'germany-xrechnung-zugferd-b2b-einvoice-mandate',
+    title: 'Germany B2B E-Invoicing Mandate: XRechnung vs ZUGFeRD Technical Guide',
+    description: 'Engineering guide to Germany’s EN 16931 B2B e-invoice mandate: choosing between XRechnung (UBL/CII) and ZUGFeRD 2.x, mandatory BT fields, and automated XML validation.',
+    tool: '/einvoice',
+    sections: [
+      ['Structured EN 16931 XML replaces plain PDFs', '<p>Under Germany&rsquo;s B2B e-invoicing rules (<em>Wachstumschancengesetz</em>), a compliant electronic invoice (<em>E-Rechnung</em>) must conform to European standard <strong>EN 16931</strong> in machine-readable XML. A standard visual PDF or scanned image is classified as an &ldquo;other invoice&rdquo; rather than a structured e-invoice.</p>'],
+      ['XRechnung vs ZUGFeRD 2.x (Factur-X)', '<ul><li><strong>XRechnung</strong> &mdash; Pure XML (either UBL 2.1 or UN/CEFACT CII) with strict German CIUS rules, including Buyer Reference <code>BT-10</code> (<em>Leitweg-ID</em> for public-sector buyers) and seller contact details.</li><li><strong>ZUGFeRD 2.x (EN 16931 / Extended)</strong> &mdash; Hybrid PDF/A-3 containing both a human-readable layout and an attached UN/CEFACT CII XML payload identical to French Factur-X 1.0.</li></ul>'],
+      ['Core technical fields every German B2B receiver checks', '<p>Receivers must be capable of parsing both UBL 2.1 and CII syntaxes. Ensure every outbound and inbound XML carries <code>BT-1</code> (Invoice ID), <code>BT-2</code> (Issue Date), <code>BT-5</code> (ISO 4217 currency), <code>BT-24</code> (EN 16931 / XRechnung CustomizationID), <code>BT-27/BT-44</code> (Seller &amp; Buyer legal names), <code>BT-31</code> (EU VAT ID), and balanced <code>BR-CO-15</code> totals.</p>'],
+      ['Embed pre-flight validation into your billing API', '<p>Call <code>POST /api/einvoice</code> before dispatching invoices or test sample payloads interactively in the <a href="/einvoice">free EU E-Invoice XML validator</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'openapi-breaking-changes-checklist-ci',
+    title: 'OpenAPI Breaking Changes Checklist: Gate Contract Regressions in CI',
+    description: 'Which OpenAPI 3.0 and 3.1 edits break existing API clients, how to make additive backward-compatible changes, and how to block breaking diffs in GitHub Actions.',
+    tool: '/openapi',
+    sections: [
+      ['The 4 highest-impact breaking OpenAPI changes', '<ol><li><strong>Removing a path or HTTP method</strong> &mdash; Deleting <code>DELETE /v1/orders/{id}</code> immediately causes <code>404/405</code> failures in deployed SDKs.</li><li><strong>Adding a required parameter</strong> &mdash; Adding <code>required: true</code> on a query, header, path, or cookie parameter rejects existing requests with <code>400 Bad Request</code>.</li><li><strong>Adding a required requestBody property</strong> &mdash; Expanding <code>schema.required</code> in <code>requestBody</code> breaks older mobile and webhook clients.</li><li><strong>Removing or re-typing 2xx response fields</strong> &mdash; Dropping a <code>200</code> status or changing <code>total</code> from <code>number</code> to <code>string</code> crashes typed deserializers.</li></ol>'],
+      ['Safe additive evolution pattern', '<pre>// Breaking: new required query parameter\n{ "name": "tenantId", "in": "query", "required": true }\n\n// Safe: optional parameter + server-side fallback from auth token\n{ "name": "tenantId", "in": "query", "required": false, "schema": { "type": "string" } }</pre>'],
+      ['Automate the diff gate on every pull request', '<p>Compare your base branch <code>openapi.json</code> against the PR candidate spec using the <a href="/openapi">free OpenAPI Breaking Diff Auditor</a>, or drop the open-source <a href="https://github.com/leijiexuray-art/openapi-breaking-diff-gate-action">OpenAPI Breaking Diff Gate</a> GitHub Action into <code>.github/workflows/</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'openapi-security-audit-missing-auth-schemes',
+    title: 'OpenAPI Security Audit: Catch Missing Auth Schemes & security: [] Overrides',
+    description: 'How operation-level security: [] silently disables global OpenAPI 3.x authentication, why state-mutating endpoints need explicit schemes, and how to audit specs automatically.',
+    tool: '/openapi',
+    sections: [
+      ['How security: [] silently strips global authentication', '<p>In OpenAPI 3.0 and 3.1, declaring top-level <code>"security": [{ "bearerAuth": [] }]</code> protects operations by default &mdash; <em>unless</em> an individual operation declares <code>"security": []</code> or includes an empty object <code>[{}]</code>. Code generators and API gateways often interpret that override literally and expose the route without JWT verification:</p><pre>"paths": {\n  "/v1/payouts": {\n    "post": {\n      "security": [],  // DANGER: overrides global bearerAuth!\n      "summary": "Trigger payout"\n    }\n  }\n}</pre>'],
+      ['Unauthenticated state-mutating endpoints (POST/PUT/PATCH/DELETE)', '<p>When teams generate OpenAPI specs from route decorators, forgetting an auth middleware annotation leaves new <code>POST</code> or <code>DELETE</code> operations with no effective security scheme at all. Every state-mutating route except explicit public login/webhook endpoints should require a named scheme in <code>components.securitySchemes</code>.</p>'],
+      ['Non-TLS http:// and wildcard server URLs', '<p>Leaving staging defaults such as <code>http://api.example.com</code> or <code>https://*.example.com</code> in <code>servers[].url</code> leaks bearer tokens over cleartext or enables host-injection in generated SDK clients.</p>'],
+      ['Audit your OpenAPI spec before release', '<p>Diff your baseline and candidate specs in the <a href="/openapi">free OpenAPI Security &amp; Diff Auditor</a>, or bundle contract + Postgres gates with the <a href="https://leijiexura.gumroad.com/l/czrwen">PostgreSQL &amp; OpenAPI CI Pro Kit</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'ieepa-tariff-refund-eligibility-check',
+    title: '2025–2026 IEEPA Tariff Refund Eligibility Check: CBP Form 7501 Guide',
+    description: 'How US importers can audit 2025–2026 CBP Form 7501 entries for IEEPA fentanyl/border and reciprocal baseline tariffs, track liquidation dates, and preserve PSC or protest rights.',
+    tool: '/hts',
+    sections: [
+      ['Which entries fall inside the 2025–2026 IEEPA tariff window?', '<p>Two major waves of International Emergency Economic Powers Act (IEEPA) duties hit US imports beginning in early 2025:</p><ul><li><strong>Fentanyl / Border IEEPA Tariffs (Feb 2025+)</strong> &mdash; Additional Chapter 99 ad valorem duties on covered goods originating in China (<code>CN</code>), Hong Kong (<code>HK</code>), Canada (<code>CA</code>), and Mexico (<code>MX</code>).</li><li><strong>Reciprocal Baseline IEEPA Tariffs (April 2, 2025+)</strong> &mdash; Broad reciprocal baseline and country-specific Chapter 99 tariffs across non-US origins.</li></ul>'],
+      ['What to pull from CBP Form 7501 (Entry Summary)', '<p>Export your ACE entry summary lines and check Box 29/30 for secondary <code>9903.xx</code> HTSUS subheadings, entered value, entry date, and scheduled liquidation date (typically ~314 days after entry unless extended or suspended).</p>'],
+      ['Preserving refund mechanics: PSC vs 180-day Protest', '<p>For unliquidated entries, importers work with their customs broker on a <strong>Post-Summary Correction (PSC)</strong> where eligible. Once CBP liquidates an entry, the statutory window to file an administrative protest under <code>19 U.S.C. &sect;1514</code> is strictly <strong>180 days from liquidation</strong>.</p>'],
+      ['Screen entries by HTS code, origin, and date', '<p>Run single SKUs in the <a href="/hts">free US HTS &amp; IEEPA calculator</a> or call <code>POST /api/hts</code> to flag potentially eligible 2025–2026 entries alongside MFN, Section 301, and Section 232 duties. Confirm legal strategy with customs counsel or a licensed broker.</p>'],
+    ],
+  },
+  {
+    slug: 'section-232-steel-aluminum-derivative-tariffs',
+    title: 'Section 232 Steel & Aluminum Derivative Tariffs: How Duty Stacking Works',
+    description: 'Understand how Section 232 25% duties on steel (Chapters 72–73), aluminum (Chapter 76), and derivative articles stack with Base MFN and China Section 301 tariffs.',
+    tool: '/hts',
+    sections: [
+      ['Primary articles vs derivative steel and aluminum goods', '<p>Section 232 proclamations cover primary mill products in <strong>HTS Chapters 72 and 73</strong> (iron and steel) and <strong>Chapter 76</strong> (aluminum), as well as designated <em>derivative</em> downstream articles (such as fasteners, structural parts, cables, and certain machinery components) listed under Chapter 99 annexes.</p>'],
+      ['How Section 232 stacks with MFN and Section 301', '<p>For covered imports, CBP assesses duties in layers on the customs value (or on the steel/aluminum content value for specific derivative headings):</p><pre>Total Duty = Base MFN + Section 232 (25%) + Section 301 (if CN origin, unless exempted) + MPF + HMF</pre><p>On a $50,000 ocean shipment of Chinese structural steel (<code>7308.90</code>), stacking Base MFN (2.9%) + Section 232 (25%) + Section 301 (25%) + MPF + HMF pushes effective duty above 53%. Always verify current Chapter 99 stacking and exclusion notes.</p>'],
+      ['Melt-and-pour / smelt-and-cast documentation', '<p>CBP requires country of melt and pour (for steel) and country of primary/secondary smelt and cast (for aluminum) on entry filings. Missing mill test certificates routinely trigger CBP Form 28 requests and holds.</p>'],
+      ['Model your stacked landed cost instantly', '<p>Use the <strong>CN Steel (7308.90)</strong> preset in the <a href="/hts">free US HTS duty stack calculator</a> to compare origin countries and transport modes.</p>'],
+    ],
+  },
+  {
+    slug: 'amazon-fba-china-import-landed-cost-formula',
+    title: 'Amazon FBA China Import Landed Cost Formula (With MPF Min/Max Traps)',
+    description: 'Calculate true per-unit Amazon FBA landed cost on China imports: FOB value, MFN, Section 301, Section 232, MPF $32.71 minimum trap on air shipments, and Ocean HMF.',
+    tool: '/hts',
+    sections: [
+      ['The complete FBA landed cost equation', '<pre>Total Landed Cost = Product FOB Value\n  + Base MFN Duty + Section 301 Duty + Section 232 Duty\n  + Merchandise Processing Fee (MPF: 0.3464%, min $32.71 / max $634.62)\n  + Harbor Maintenance Fee (HMF: 0.125% ocean only)\n  + Main Freight + Customs Bond/Brokerage + FBA Inbound Placement</pre>'],
+      ['The $32.71 MPF floor trap on small air-express restocks', '<p>On formal entries, MPF is <code>0.3464%</code> of customs value, but CBP enforces a statutory minimum of <strong>$32.71</strong> (up to a $634.62 cap). On a $1,200 air restock sample, raw MPF looks like $4.16 &mdash; yet you pay $32.71 (an extra 2.7% effective tariff hit!). Conversely, shipments above ~$183,200 cap out at $634.62.</p>'],
+      ['Worked SKU margin check (HTS 8507.60 power banks)', '<p>1,000 units at $25.00 FOB ($25,000 customs value), China origin, ocean freight: Base MFN (2.1% = $525.00) + Section 301 (25% = $6,250.00) + MPF ($86.60) + HMF ($31.25) = <strong>$6,892.85 in customs duties/fees</strong> ($6.89 per unit before ocean freight and FBA fees).</p>'],
+      ['Automate across your entire FBA catalog', '<p>Check individual SKUs in the <a href="/hts">free HTS calculator</a>, or recalculate 1,000+ ASINs automatically with the <a href="https://leijiexura.gumroad.com/l/ptrflj">Tariff &amp; Pricing n8n Automation Pack</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'postgres-alter-column-type-without-table-rewrite',
+    title: 'PostgreSQL ALTER COLUMN TYPE Without a Full Table Rewrite (Expand & Contract)',
+    description: 'Why ALTER TABLE ... ALTER COLUMN TYPE holds an ACCESS EXCLUSIVE lock while rewriting the table, safe binary-coercible exceptions, and the 4-step expand-and-contract migration.',
+    tool: '/sql',
+    sections: [
+      ['Why ALTER COLUMN TYPE causes production outages', '<p>Running <code>ALTER TABLE users ALTER COLUMN phone TYPE varchar(32);</code> (when narrowing length or converting incompatible types like <code>integer</code> to <code>text</code> or <code>timestamp</code> to <code>timestamptz</code>) acquires an <code>ACCESS EXCLUSIVE</code> lock and rewrites every heap page and index on disk. Both reads (<code>SELECT</code>) and writes queue behind it.</p>'],
+      ['Fast metadata-only exceptions in PostgreSQL', '<ul><li><code>varchar(n)</code> &rarr; <code>text</code>, or widening <code>varchar(32)</code> &rarr; <code>varchar(128)</code> (unconstrained or wider length, binary-coercible).</li><li><code>numeric(10,2)</code> &rarr; <code>numeric(14,2)</code> (widening precision with identical scale) or unconstrained <code>numeric</code>.</li></ul><p>Shrinking <code>varchar(128)</code> &rarr; <code>varchar(32)</code> or changing <code>int4</code> &rarr; <code>int8</code> still forces a full rewrite!</p>'],
+      ['The 4-step expand-and-contract rewrite', '<pre>-- 1. Expand (instant metadata lock)\nALTER TABLE orders ADD COLUMN amount_cents bigint;\n\n-- 2. Dual-write in app code or trigger, then backfill in small batches\nWITH batch AS (\n  SELECT ctid FROM orders WHERE amount_cents IS NULL LIMIT 5000\n)\nUPDATE orders SET amount_cents = (amount * 100)::bigint\nWHERE ctid IN (SELECT ctid FROM batch);\n\n-- 3. Validate NOT NULL without full blocking scan\nALTER TABLE orders ADD CONSTRAINT orders_amount_cents_nn CHECK (amount_cents IS NOT NULL) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT orders_amount_cents_nn;\n\n-- 4. Switch app reads &amp; drop legacy column in a subsequent deploy</pre>'],
+      ['Audit migrations before running them', '<p>Paste your SQL file into the <a href="/sql">free PostgreSQL migration lock checker</a> to catch table-rewriting statements and generate expand-and-contract rewrites automatically.</p>'],
+    ],
+  },
+  {
+    slug: 'alembic-prisma-create-index-concurrently',
+    title: 'How to Run CREATE INDEX CONCURRENTLY in Alembic and Prisma Without Failures',
+    description: 'Solve "CREATE INDEX CONCURRENTLY cannot run inside a transaction block" in Python Alembic and Prisma Migrate, clean up INVALID indexes, and gate PRs in CI.',
+    tool: '/sql',
+    sections: [
+      ['Why ORMs fail on CREATE INDEX CONCURRENTLY by default', '<p>PostgreSQL raises <code>ERROR: CREATE INDEX CONCURRENTLY cannot run inside a transaction block</code> whenever a migration runner wraps the file in <code>BEGIN ... COMMIT</code>. Both Alembic and Prisma wrap standard migrations in transactions unless configured explicitly.</p>'],
+      ['Python Alembic: isolation_level="AUTOCOMMIT"', '<pre>from alembic import op\n\ndef upgrade() -&gt; None:\n    with op.get_context().autocommit_block():\n        op.create_index(\n            "idx_events_org_created",\n            "events",\n            ["org_id", "created_at"],\n            postgresql_concurrently=True,\n        )</pre>'],
+      ['Prisma Migrate: single-statement migration file', '<p>Generate a draft migration with <code>npx prisma migrate dev --create-only</code>, then edit the generated <code>migration.sql</code> so it contains <strong>only</strong> the single <code>CREATE INDEX CONCURRENTLY ...;</code> statement (Prisma executes a single concurrent index statement outside an explicit transaction block, whereas mixing DDL statements in the same file triggers a transaction error).</p>'],
+      ['Prevent accidental non-concurrent indexes in CI', '<p>Scan every generated Alembic or Prisma SQL file with the <a href="/sql">free PostgreSQL lock checker</a>, or add the <a href="https://github.com/leijiexuray-art/sql-migration-safety-gate-action">SQL Migration Safety Gate</a> GitHub Action and <a href="https://leijiexura.gumroad.com/l/czrwen">CI Pro Kit</a> to block unsafe PRs.</p>'],
+    ],
+  },
+  {
+    slug: 'fix-exposed-supabase-service-role-key-nextjs',
+    title: 'Fix Exposed Supabase service_role Keys in Next.js Client Bundles',
+    description: 'Why NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY gives attackers full database admin access bypassing RLS, how to rotate leaked keys, and how to isolate server-only admin clients.',
+    tool: '/vibe',
+    sections: [
+      ['Why an exposed service_role key is game over for RLS', '<p>Even perfect Row Level Security policies are bypassed 100% by Supabase&rsquo;s <code>service_role</code> JWT. Prefixing the variable with <code>NEXT_PUBLIC_</code> or importing an admin helper inside a <code>"use client"</code> file inlines the secret directly into public JavaScript chunks served to every visitor.</p>'],
+      ['Immediate remediation & server-only isolation', '<ol><li><strong>Rotate the secret immediately</strong> in Supabase Dashboard &rarr; Project Settings &rarr; API (use the new Secret API keys).</li><li><strong>Rename the env var</strong> to <code>SUPABASE_SERVICE_ROLE_KEY</code> (never <code>NEXT_PUBLIC_</code> or <code>VITE_</code>).</li><li><strong>Guard the admin module</strong> with the <code>server-only</code> package so Next.js fails the build if any client component imports it:</li></ol><pre>import "server-only";\nimport { createClient } from "@supabase/supabase-js";\n\nexport const supabaseAdmin = createClient(\n  process.env.NEXT_PUBLIC_SUPABASE_URL!,\n  process.env.SUPABASE_SERVICE_ROLE_KEY!,\n  { auth: { persistSession: false, autoRefreshToken: false } }\n);</pre>'],
+      ['Prefer user-scoped server clients over admin clients', '<p>In 95% of Server Actions and Route Handlers, use <code>@supabase/ssr</code> with the caller&rsquo;s session cookies so PostgreSQL still enforces your <code>auth.uid() = user_id</code> RLS policies. Reserve <code>supabaseAdmin</code> strictly for verified Stripe/Creem webhooks and background cron jobs.</p>'],
+      ['Scan your Next.js repo in seconds', '<p>Paste route or client files into the <a href="/vibe">free Supabase &amp; Next.js security scanner</a>, or grab the local CLI + RLS templates in the <a href="https://leijiexura.gumroad.com/l/fmvdpx">VibeGate Launch Security Kit</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'protect-nextjs-ai-api-routes-from-credit-drain',
+    title: 'Protect Next.js OpenAI & Anthropic API Routes From Bot Credit Drain',
+    description: 'Stop bots from draining your OpenAI, Anthropic, or Replicate balance via unauthenticated Next.js App Router endpoints: session verification, token caps, and rate limiting.',
+    tool: '/vibe',
+    sections: [
+      ['The classic AI wrapper vulnerability', '<p>AI coding assistants routinely scaffold <code>app/api/chat/route.ts</code> handlers that read <code>messages</code> from <code>await req.json()</code> and call <code>streamText()</code> or <code>openai.chat.completions.create()</code> without checking who sent the request. Automated scanners discover <code>/api/chat</code> and <code>/api/generate</code> within hours and proxy free LLM traffic on your API key.</p>'],
+      ['Harden every AI Route Handler in 3 layers', '<pre>export async function POST(req: Request) {\n  // 1. Require authenticated user session\n  const supabase = await createServerSupabase();\n  const { data: { user }, error } = await supabase.auth.getUser();\n  if (error || !user) return Response.json({ error: "Unauthorized" }, { status: 401 });\n\n  // 2. Validate payload size &amp; cap output tokens\n  const { prompt } = await req.json();\n  if (typeof prompt !== "string" || prompt.length &gt; 4000) {\n    return Response.json({ error: "Prompt too long" }, { status: 400 });\n  }\n\n  // 3. Enforce per-user quota / atomic credit decrement before calling LLM\n  const allowed = await consumeUserCredit(user.id);\n  if (!allowed) return Response.json({ error: "Quota exceeded" }, { status: 429 });\n\n  const completion = await openai.chat.completions.create({\n    model: "gpt-4o-mini",\n    max_tokens: 800,\n    messages: [{ role: "user", content: prompt }],\n  });\n  return Response.json(completion.choices[0].message);\n}</pre>'],
+      ['Set hard monthly spend caps at the provider', '<p>Pair route-level auth with hard billing limits in your OpenAI, Anthropic, and Vercel AI Gateway dashboards so a compromised session still cannot exceed your budget.</p>'],
+      ['Check your API routes automatically', '<p>Paste your route handler into the <a href="/vibe">free Vibe-Code security scanner</a> to detect unauthenticated paid AI invocations, or enforce checks in CI with the <a href="https://github.com/leijiexuray-art/vibe-security-gate-action">Vibe Security Gate</a> GitHub Action.</p>'],
     ],
   },
 ];
@@ -241,15 +408,21 @@ export function injectSeo(html, path) {
 const GUIDE_CSS = `:root{--bg:#0b0f17;--card:#131a26;--border:#243045;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}a{color:var(--accent)}.wrap{max-width:820px;margin:0 auto;padding:24px 16px 64px}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:24px}header a{text-decoration:none}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:.92rem}h1{font-size:1.8rem;line-height:1.25}p.lead{color:var(--muted)}pre{background:#070b12;border:1px solid var(--border);border-radius:8px;padding:14px;overflow-x:auto;white-space:pre-wrap;font-size:.85rem}code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}.cta{margin:28px 0;padding:16px;border:1px solid var(--accent);border-radius:12px}footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}`;
 
 function guideLayout({ path, title, description, jsonLd, body, ogType }) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${headTags({ path, title, description, jsonLd, ogType })}<style>${GUIDE_CSS}</style></head><body><div class="wrap"><header><a href="/"><strong>${esc(SITE.name)}</strong></a><nav><a href="/hts">US HTS Duty</a><a href="/sql">PG Lock Audit</a><a href="/vibe">Vibe Security</a><a href="/guides">Guides</a></nav></header>${body}<footer>Free, zero-retention tools on Cloudflare Workers · <a href="/openapi.json">OpenAPI spec</a> · <a href="https://apify.com/pricegate" rel="noopener">Apify Actors</a></footer></div></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${headTags({ path, title, description, jsonLd, ogType })}<style>${GUIDE_CSS}</style></head><body><div class="wrap"><header><a href="/"><strong>${esc(SITE.name)}</strong></a><nav><a href="/hts">US HTS Duty</a><a href="/sql">PG Lock Audit</a><a href="/vibe">Vibe Security</a><a href="/openapi">OpenAPI Diff</a><a href="/einvoice">EU E-Invoice</a><a href="/guides">Guides</a></nav></header>${body}<footer>Free, zero-retention tools on Cloudflare Workers · <a href="/openapi.json">OpenAPI spec</a> · <a href="https://apify.com/pricegate" rel="noopener">Apify Actors</a></footer></div></body></html>`;
 }
 
-const TOOL_LABEL = { '/hts': 'US HTS duty stack calculator', '/sql': 'PostgreSQL migration lock checker', '/vibe': 'Supabase RLS & Next.js security scanner' };
+const TOOL_LABEL = {
+  '/hts': 'US HTS duty stack calculator',
+  '/sql': 'PostgreSQL migration lock checker',
+  '/vibe': 'Supabase RLS & Next.js security scanner',
+  '/openapi': 'OpenAPI 3.x breaking diff & security auditor',
+  '/einvoice': 'EU Factur-X & Peppol EN 16931 XML validator',
+};
 
 export function renderGuidesIndex() {
   const path = '/guides';
-  const title = 'Guides — US Tariffs, PostgreSQL Migrations & Supabase Security';
-  const description = 'Practical guides on US import duty stacking, zero-downtime PostgreSQL migrations, Supabase Row Level Security and webhook verification.';
+  const title = 'Guides — US Tariffs, EU E-Invoicing, OpenAPI Contracts, PostgreSQL & Supabase Security';
+  const description = 'Practical engineering and compliance guides on US import duty stacking, EU EN 16931 Factur-X/Peppol XML validation, OpenAPI breaking diff CI gates, zero-downtime PostgreSQL migrations, and Supabase RLS security.';
   const body = `<h1>Guides</h1><p class="lead">${esc(description)}</p>${GUIDES.map(
     (g) => `<div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 6px;font-size:1.15rem"><a href="/guides/${g.slug}">${esc(g.title)}</a></h2><p style="margin:0;color:#93a4bd">${esc(g.description)}</p></div>`
   ).join('')}`;
@@ -287,7 +460,7 @@ export function renderGuide(slug) {
 // robots.txt, sitemap.xml, IndexNow key
 // ---------------------------------------------------------------------------
 export function allUrls() {
-  return ['/', '/hts', '/sql', '/vibe', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)].map((p) => SITE.origin + p);
+  return ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)].map((p) => SITE.origin + p);
 }
 
 export function renderSitemap() {
