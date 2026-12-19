@@ -1,27 +1,43 @@
 # PriceGate Edge Tools (`pricegate-tools`)
 
-Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API & Free Interactive Developer + Trade Compliance Suite.
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/leijiexuray-art/pricegate-tools)
+
+Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API, Zero-Auth Remote MCP Server, & Free Worldwide Compliance, Accounting + DevSecOps Suite.
 
 - **Live Web App & Edge API**: [https://pricegate-tools.leijiexuray.workers.dev](https://pricegate-tools.leijiexuray.workers.dev)
-- **Zero-Auth Remote MCP Server (Streamable HTTP)**: `https://pricegate-tools.leijiexuray.workers.dev/mcp` (`claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp`)
+- **Zero-Auth Remote MCP Server (Streamable HTTP — 7 Read-Only Tools)**: `https://pricegate-tools.leijiexuray.workers.dev/mcp` (`claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp`)
+- **Official MCP Registry Identifier**: `io.github.leijiexuray-art/pricegate-tools` ([`server.json`](./server.json))
 - **OpenAPI 3.1 Specification**: [https://pricegate-tools.leijiexuray.workers.dev/openapi.json](https://pricegate-tools.leijiexuray.workers.dev/openapi.json)
-- **Privacy & Performance**: Pure Web Standards ES modules, zero external `npm` runtime dependencies, sub-2ms CPU time per request, and zero data retention (inputs are evaluated in memory and never stored).
+- **Privacy & Performance**: Pure Web Standards ES modules, zero external `npm` runtime dependencies, sub-2ms CPU time per request, and zero data retention (DSGVO/GDPR zero-storage — inputs are evaluated in memory and never stored).
 
 ---
 
-## 1. Five Free Interactive Online Playgrounds
+## 1. Seven Free Interactive Online Playgrounds
 
 | Playground | Live URL | What It Checks / Calculates |
 | :--- | :--- | :--- |
 | **US HTS Duty & IEEPA Calculator** | [`/hts`](https://pricegate-tools.leijiexuray.workers.dev/hts) | Base MFN + China Section 301 + Steel/Aluminum Section 232 + MPF (`$32.71`–`$634.62`) + Ocean HMF (`0.125%`) + 2025–2026 IEEPA tariff refund review flags |
-| **PostgreSQL Migration Lock Checker** | [`/sql`](https://pricegate-tools.leijiexuray.workers.dev/sql) | Non-concurrent `CREATE/DROP INDEX`, `ALTER COLUMN TYPE` table rewrites, `NOT NULL` table scans, `DROP/TRUNCATE`, unbounded `UPDATE/DELETE`, plus zero-downtime safe rewrite SQL |
-| **Vibe-Coded App & Supabase RLS Scanner** | [`/vibe`](https://pricegate-tools.leijiexuray.workers.dev/vibe) | Missing/disabled Supabase RLS, permissive `USING (true)` policies, exposed `service_role` keys, unverified Stripe/Creem webhooks, leaked API keys, unauth AI routes + Cursor Fix Prompt |
-| **OpenAPI 3.x Breaking Diff & Security Gate** | [`/openapi`](https://pricegate-tools.leijiexuray.workers.dev/openapi) | Removed endpoints/methods, newly required query/path/header/cookie params, newly required `requestBody` properties, removed/narrowed `2xx` schemas, `security: []` auth regressions, `http://` / wildcard servers |
+| **ZUGFeRD & XRechnung → DATEV CSV** | [`/datev`](https://pricegate-tools.leijiexuray.workers.dev/datev) | Converts German UBL 2.1 (`<Invoice>`) & UN/CEFACT CII (`<CrossIndustryInvoice>`) e-invoices into authentic `EXTF;700;21;"Buchungsstapel"` CSV (`DDMM` Belegdatum, comma decimal `Umsatz`, 60-char `Buchungstext`, `BU-Schlüssel` `19%→9`, `7%→8`, SKR03/SKR04) |
+| **Global 2026–2027 E-Invoice & QR Validator** | [`/global-einvoice`](https://pricegate-tools.leijiexuray.workers.dev/global-einvoice) | Validates **Poland KSeF FA(3)** + 10-digit `NIP` Modulo-11, **Saudi ZATCA Phase 2** + `TLV Base64 QR` Decoder, **Japan Qualified Invoice (適格請求書)** + `T-Number` Modulo-9 & 8%/10% breakdown, and **Brazil NF-e 4.00 Reforma Tributária** `<IBSCBS>` + 14-digit `CNPJ` Modulo-11 |
 | **EU Factur-X & Peppol EN 16931 Validator** | [`/einvoice`](https://pricegate-tools.leijiexuray.workers.dev/einvoice) | Validates both **UBL 2.1** (Peppol BIS Billing 3.0 / XRechnung UBL) and **UN/CEFACT CII** (Factur-X 1.0 / ZUGFeRD 2.x / XRechnung CII) XML against mandatory `BT-*` fields, EU VAT syntax, and `BR-CO-15` monetary totals |
+| **PostgreSQL Migration Lock Checker** | [`/sql`](https://pricegate-tools.leijiexuray.workers.dev/sql) | Non-concurrent `CREATE/DROP INDEX`, `ALTER COLUMN TYPE` table rewrites, `NOT NULL` table scans, `DROP/TRUNCATE`, unbounded `UPDATE/DELETE`, plus zero-downtime safe rewrite SQL |
+| **OpenAPI 3.x Breaking Diff & Security Gate** | [`/openapi`](https://pricegate-tools.leijiexuray.workers.dev/openapi) | Removed endpoints/methods, newly required query/path/header/cookie params, newly required `requestBody` properties, removed/narrowed `2xx` schemas, `security: []` auth regressions, `http://` / wildcard servers |
+| **Vibe-Coded App & Supabase RLS Scanner** | [`/vibe`](https://pricegate-tools.leijiexuray.workers.dev/vibe) | Missing/disabled Supabase RLS, permissive `USING (true)` policies, exposed `service_role` keys, unverified Stripe/Creem webhooks, leaked API keys, unauth AI routes + Cursor Fix Prompt |
 
-- **Shareable Permalinks & GitHub PR Markdown Reports**:
+- **Shareable Permalinks, Instant DATEV CSV Export & GitHub PR Markdown Reports**:
   - `/hts` supports stateless pre-filled URL permalinks (e.g. [`/hts?hts=7308.90.9590&origin=CN&val=50000&mode=ocean`](https://pricegate-tools.leijiexuray.workers.dev/hts?hts=7308.90.9590&origin=CN&val=50000&mode=ocean)) that auto-calculate on load, plus **Copy Shareable Link** and **Copy Markdown Table** buttons.
-  - `/sql`, `/vibe`, `/openapi`, and `/einvoice` include **Copy PR Markdown Badge & Report** buttons for 1-click GitHub Pull Request audit summaries.
+  - `/datev` provides 1-click **Download DATEV EXTF .csv** and **Copy CSV** buttons for German XRechnung & ZUGFeRD XML files.
+  - `/sql`, `/vibe`, `/openapi`, `/einvoice`, and `/global-einvoice` include **Copy PR Markdown Badge & Report** buttons for 1-click GitHub Pull Request audit summaries.
+
+### Zero-Auth Remote MCP Tools (`/mcp` — 7 Read-Only Tools)
+
+1. `calc_us_hts_duty` — Stacked US HTS MFN + Sec 301 + Sec 232 + MPF + HMF + IEEPA refund flag
+2. `convert_einvoice_to_datev_csv` — German XRechnung / ZUGFeRD XML → `EXTF;700;21;"Buchungsstapel"` CSV
+3. `validate_global_einvoice` — Poland KSeF FA(3) + NIP, Saudi ZATCA Phase 2 + TLV Base64 QR, Japan PINT-JP + T-Number, Brazil NF-e IBS/CBS + CNPJ
+4. `validate_eu_einvoice` — EU EN 16931 Peppol BIS 3.0 UBL 2.1 & Factur-X / ZUGFeRD CII XML validator
+5. `audit_postgres_migration` — PostgreSQL lock-risk auditor & zero-downtime safe SQL generator
+6. `diff_openapi_contract` — OpenAPI 3.0/3.1 breaking contract & security regression gate
+7. `scan_vibe_app_security` — Supabase RLS, webhook signature, secret & AI route scanner
 
 ---
 
@@ -93,11 +109,55 @@ curl -sS -X POST https://pricegate-tools.leijiexuray.workers.dev/api/einvoice \
   }'
 ```
 
+### 2.6 ZUGFeRD / XRechnung to DATEV Buchungsstapel CSV (`POST /api/datev`)
+
+```bash
+curl -sS -X POST https://pricegate-tools.leijiexuray.workers.dev/api/datev \
+  -H "content-type: application/json" \
+  -d '{
+    "konto": "8400",
+    "gegenkonto": "70000",
+    "xml": "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\" xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\" xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"><cbc:ID>XR-2026-4410</cbc:ID><cbc:IssueDate>2026-12-18</cbc:IssueDate><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cac:AccountingSupplierParty><cac:Party><cac:PartyLegalEntity><cbc:RegistrationName>Seller GmbH</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty><cac:AccountingCustomerParty><cac:Party><cac:PartyLegalEntity><cbc:RegistrationName>Buyer AG</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">190.00</cbc:TaxAmount></cac:TaxTotal><cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount currencyID=\"EUR\">1000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID=\"EUR\">1190.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal></Invoice>"
+  }'
+```
+
+### 2.7 Global 2026–2027 E-Invoice & Tax Checksum Validator (`POST /api/global-einvoice`)
+
+```bash
+curl -sS -X POST https://pricegate-tools.leijiexuray.workers.dev/api/global-einvoice \
+  -H "content-type: application/json" \
+  -d '{
+    "country": "SA",
+    "qrBase64": "AR9BbCBSaXlhZGggSW5kdXN0cmlhbCBUcmFkaW5nIENvAg8zMDAxMjM0NTY3MDAwMDMDFDIwMjYtMTItMThUMTQ6MzA6MDBaBAcxMTUwLjAwBQYxNTAuMDAGJ3NoYTI1Njo5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNQcpTUVVQ0lRRDdlY2RzYVNpZ25hdHVyZVBoYXNlMlN0YW1wU2FtcGxlPT0="
+  }'
+```
+
 ---
 
-## 3. Technical & Compliance Guides (`/guides` — 30 Articles)
+## 3. Technical & Multi-Language Compliance Guides (`/guides` — 45 Articles in 6 Languages)
 
-Browse all 30 guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides`](https://pricegate-tools.leijiexuray.workers.dev/guides):
+Browse all 45 guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides`](https://pricegate-tools.leijiexuray.workers.dev/guides):
+
+- **Deutsch — DATEV EXTF CSV, ZUGFeRD & XRechnung (`/datev` — 3 Native Guides)**
+  - [ZUGFeRD & XRechnung XML in DATEV Buchungsstapel CSV konvertieren (EXTF 700 Anleitung)](https://pricegate-tools.leijiexuray.workers.dev/guides/zugferd-xrechnung-datev-buchungsstapel-csv-konvertieren)
+  - [DATEV BU-Schlüssel 8 & 9 bei E-Rechnungen: SKR03 / SKR04 Kontierung für XRechnung & ZUGFeRD](https://pricegate-tools.leijiexuray.workers.dev/guides/datev-bu-schluessel-9-8-skr03-skr04-e-rechnung-automatisierung)
+  - [E-Rechnungspflicht B2B Deutschland (2025–2027): XRechnung & ZUGFeRD XML lokal prüfen & exportieren](https://pricegate-tools.leijiexuray.workers.dev/guides/e-rechnungspflicht-2025-2027-xrechnung-zugferd-validierung-dsgvo)
+- **Polski — KSeF FA(3) 2026 & Walidacja NIP Modulo-11 (`/global-einvoice` — 3 Native Guides)**
+  - [KSeF FA(3) Walidacja XML (2026): Lista kontrolna obowiązkowych pól Faktura ustrukturyzowana](https://pricegate-tools.leijiexuray.workers.dev/guides/ksef-fa-3-walidacja-xml-schemat-2026-lista-kontrolna)
+  - [Algorytm walidacji NIP (Modulo 11): Wagi [6,5,7,2,3,4,5,6,7] i najczęstsze błędy w KSeF](https://pricegate-tools.leijiexuray.workers.dev/guides/algorytm-walidacji-nip-modulo-11-wagi-ksef)
+  - [Najczęstsze błędy odrzucenia faktury w KSeF FA(3): Podmiot1, Podmiot2, daty ISO i kwota P_15](https://pricegate-tools.leijiexuray.workers.dev/guides/najczestsze-bledy-ksef-fa3-podmiot1-podmiot2-p15)
+- **العربية — الفاتورة الإلكترونية السعودية زاتكا المرحلة الثانية وفك تشفير QR (`/global-einvoice` — 3 Native RTL Guides)**
+  - [دليل التحقق من الفاتورة الإلكترونية زاتكا المرحلة الثانية (ZATCA Fatoora Phase 2 XML)](https://pricegate-tools.leijiexuray.workers.dev/guides/zatca-fatoora-phase-2-xml-ubl-validation-guide-ar)
+  - [شرح فك تشفير باركود الفاتورة الإلكترونية ZATCA QR Code بصيغة TLV Base64](https://pricegate-tools.leijiexuray.workers.dev/guides/zatca-qr-code-tlv-base64-decoder-explained-ar)
+  - [الرقم الضريبي السعودي المكون من 15 رقماً وأخطاء قواعد BR-KSA الشائعة وكيفية إصلاحها](https://pricegate-tools.leijiexuray.workers.dev/guides/saudi-vat-number-15-digits-br-ksa-errors-fix-ar)
+- **日本語 — 適格請求書（インボイス制度）T番号モジュラス9 & Peppol PINT-JP (`/global-einvoice` — 3 Native Guides)**
+  - [適格請求書（インボイス制度）T番号・法人番号13桁のチェックデジット計算式（モジュラス9）と検証方法](https://pricegate-tools.leijiexuray.workers.dev/guides/qualified-invoice-t-number-check-digit-modulo-9-ja)
+  - [デジタルインボイス（Peppol PINT-JP）XML検証ガイド：適格請求書の必須項目と税率区分チェック](https://pricegate-tools.leijiexuray.workers.dev/guides/peppol-pint-jp-digital-invoice-xml-validation-ja)
+  - [インボイス制度の軽減税率（8%）と標準税率（10%）の端数処理ルールとXMLエラー対策](https://pricegate-tools.leijiexuray.workers.dev/guides/japan-invoice-8-10-percent-tax-rounding-errors-ja)
+- **Português (Brasil) — NF-e 4.00 Reforma Tributária IBS/CBS & CNPJ (`/global-einvoice` — 3 Native Guides)**
+  - [NF-e 4.00 e Reforma Tributária (NT 2025.002): Guia Técnico das Tags IBSCBS, CBS e IBS para 2026–2027](https://pricegate-tools.leijiexuray.workers.dev/guides/nfe-4-00-reforma-tributaria-ibs-cbs-nt-2025-002-guia)
+  - [Algoritmo de Validação de CNPJ (Módulo 11): Cálculo dos Dígitos Verificadores na NF-e](https://pricegate-tools.leijiexuray.workers.dev/guides/algoritmo-validacao-cnpj-modulo-11-nfe-xml)
+  - [Principais Rejeições SEFAZ na NF-e 2026 (IBS/CBS, CNPJ e Totais vNF) e Como Validar no CI/CD](https://pricegate-tools.leijiexuray.workers.dev/guides/erros-rejeicao-sefaz-nfe-ibscbs-2026-como-corrigir)
 
 - **EU EN 16931 E-Invoicing (`/einvoice` — 6 Guides)**
   - [Factur-X & ZUGFeRD EN 16931 XML Validation Checklist (UN/CEFACT CII)](https://pricegate-tools.leijiexuray.workers.dev/guides/factur-x-en16931-xml-validation-checklist)

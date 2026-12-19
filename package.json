@@ -1,10 +1,10 @@
 {
   "name": "pricegate-tools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/worker.test.mjs test/seo.test.mjs",
+    "test": "node --test test/worker.test.mjs test/seo.test.mjs test/mcp.test.mjs",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy"
   }
