@@ -727,6 +727,72 @@ export const GUIDES = [
       ['HTS 코드 입력만으로 2ms 만에 총 관세 산출', '<p><a href="/hts">미국 HTS 누적 관세 &amp; 랜디드 코스트 계산기</a>에서 원산지(<code>KR</code>, <code>CN</code> 등)와 송장 금액을 입력해 총 예상 세액을 무료로 확인하세요.</p>'],
     ],
   },
+  {
+    slug: 'fatturapa-sdi-errori-00311-00400-validatore-xml-gratuito',
+    lang: 'it',
+    title: 'Errori SDI FatturaPA 00311, 00400 e 00422: validatore XML gratuito prima dell’invio',
+    description: 'Controlla gratis il tuo XML FatturaPA v1.2.2 prima di inviarlo allo SDI: CodiceDestinatario, Natura IVA 0%, Imposta e Partita IVA cedente.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Perché lo SDI scarta le fatture', '<p>Lo SDI rifiuta XML con <code>CodiceDestinatario</code> errato (00311), aliquota 0% senza <code>Natura</code> (00400) o <code>Imposta</code> incoerente (00422). Il <a href="/global-einvoice">validatore FatturaPA</a> li individua in meno di 2 ms, senza caricare file.</p>'],
+      ['Controlli deterministici inclusi', '<p>Formato <code>FPR12</code>, Partita IVA cedente (Modulo-10), Codice Fiscale (CIN Modulo-26) e quadratura <code>DatiRiepilogo</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'algoritmo-partita-iva-codice-fiscale-checksum-javascript',
+    lang: 'it',
+    title: 'Algoritmo di validazione Partita IVA e Codice Fiscale (CIN) in JavaScript',
+    description: 'Implementazione del checksum Modulo-10 della Partita IVA a 11 cifre e del carattere di controllo CIN del Codice Fiscale a 16 caratteri.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Partita IVA: Modulo-10', '<p>Somma delle cifre dispari più le cifre pari raddoppiate (meno 9 se maggiori di 9); l’ultima cifra è <code>(10 - somma % 10) % 10</code>.</p>'],
+      ['Codice Fiscale: CIN Modulo-26', '<p>I 15 caratteri si convertono con le tabelle dispari/pari; la lettera finale è <code>A + somma % 26</code>. Provalo nel <a href="/global-einvoice">validatore online</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'claude-code-mcp-gratuito-postgresql-supabase-rls-italiano',
+    lang: 'it',
+    title: 'Server MCP remoto gratuito per Claude Code: lock PostgreSQL e sicurezza Supabase RLS',
+    description: 'Collega Claude Code o Cursor con un solo comando a 7 strumenti deterministici senza chiave API: audit lock PostgreSQL, RLS Supabase e fatture elettroniche.',
+    tool: '/sql',
+    sections: [
+      ['Un comando, zero chiavi API', '<pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre>'],
+      ['Cosa controlla', '<p>Migrazioni che bloccano le tabelle (<a href="/sql">verifica lock</a>), policy <code>USING (true)</code> e webhook non firmati (<a href="/vibe">scanner RLS</a>).</p>'],
+    ],
+  },
+  {
+    slug: 'verifactu-2026-validador-xml-huella-sha256-gratis',
+    lang: 'es',
+    title: 'VeriFactu 2026: validador XML gratuito del registro de facturación y la huella SHA-256',
+    description: 'Valida gratis tu XML RegistroAlta de VeriFactu (AEAT): NIF del emisor, FechaExpedicionFactura DD-MM-AAAA, TipoFactura, Huella y encadenamiento.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Por qué la AEAT rechaza registros VeriFactu', '<p>Errores típicos: fecha en formato ISO en vez de <code>DD-MM-AAAA</code>, <code>Huella</code> que no es SHA-256 de 64 hex, falta de <code>Encadenamiento</code> o NIF inválido. El <a href="/global-einvoice">validador</a> los detecta en menos de 2 ms sin subir archivos.</p>'],
+      ['Totales', '<p>Comprueba base imponible + <code>CuotaTotal</code> = <code>ImporteTotal</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'algoritmo-validacion-nif-nie-cif-modulo-23-javascript',
+    lang: 'es',
+    title: 'Algoritmo de validación de NIF, NIE y CIF (módulo 23) en JavaScript',
+    description: 'Implementación de la letra de control del NIF/NIE con módulo 23 y del carácter de control del CIF de personas jurídicas.',
+    tool: '/global-einvoice',
+    sections: [
+      ['NIF y NIE', '<p>La letra es <code>TRWAGMYFPDXBNJZSQVHLCKE[n % 23]</code>; en el NIE X/Y/Z se sustituyen por 0/1/2.</p>'],
+      ['CIF', '<p>Suma de dígitos pares y de los impares duplicados; el control es dígito o letra según el tipo de entidad. Pruébalo en el <a href="/global-einvoice">validador gratuito</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'auditoria-seguridad-supabase-rls-claude-code-mcp-gratis',
+    lang: 'es',
+    title: 'Auditoría de seguridad Supabase RLS y bloqueos PostgreSQL con un MCP remoto gratuito',
+    description: 'Conecta Claude Code o Cursor sin clave API a herramientas que detectan RLS ausente, claves service_role expuestas y migraciones que bloquean tablas.',
+    tool: '/vibe',
+    sections: [
+      ['Conexión en un segundo', '<pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre>'],
+      ['Qué detecta', '<p>Tablas sin <code>ENABLE ROW LEVEL SECURITY</code>, webhooks sin firma y <code>CREATE INDEX</code> sin <code>CONCURRENTLY</code>. Prueba el <a href="/vibe">escáner</a> y el <a href="/sql">verificador de bloqueos</a>.</p>'],
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------

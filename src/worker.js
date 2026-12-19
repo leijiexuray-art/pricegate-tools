@@ -17,7 +17,7 @@ function htmlResponse(html, status = 200) {
 function buildOpenApiSpec(origin) {
   return {
     openapi: '3.1.0',
-    info: { title: 'PriceGate Edge Tools API', version: '1.2.0', description: 'Deterministic <2ms edge APIs for US HTS Tariff Stacking (MFN + Sec 301 + Sec 232 + MPF/HMF + IEEPA), PostgreSQL Migration Lock Auditing, Vibe-Coded App Supabase RLS Security Scanning, OpenAPI 3.x Breaking Diff & Security Auditing, German DATEV EXTF 700 CSV Conversion, Global 2026-2027 E-Invoices (KSeF, ZATCA, Factur-X FR, Korea NTS e-Tax, Japan PINT-JP, Brazil NF-e), and EU EN 16931 Validation.' },
+    info: { title: 'PriceGate Edge Tools API', version: '1.3.0', description: 'Deterministic <2ms edge APIs for US HTS Tariff Stacking (MFN + Sec 301 + Sec 232 + MPF/HMF + IEEPA), PostgreSQL Migration Lock Auditing, Vibe-Coded App Supabase RLS Security Scanning, OpenAPI 3.x Breaking Diff & Security Auditing, German DATEV EXTF 700 CSV Conversion, Global 2026-2027 E-Invoices (KSeF, ZATCA, Factur-X FR, Korea NTS e-Tax, Japan PINT-JP, Brazil NF-e), and EU EN 16931 Validation.' },
     servers: [{ url: origin || 'https://pricegate-tools.leijiexuray.workers.dev' }],
     paths: {
       '/api/health': { get: { operationId: 'getHealth', summary: 'Health check', responses: { '200': { description: 'OK' } } } },
@@ -675,7 +675,7 @@ export default {
       if (pathname === '/einvoice') return htmlResponse(renderEInvoicePage());
       if (pathname === '/datev') return htmlResponse(renderDatevPage());
       if (pathname === '/global-einvoice') return htmlResponse(renderGlobalEInvoicePage());
-      if (pathname === '/api/health') return jsonResponse({ status: 'ok', service: 'pricegate-tools', version: '1.2.0', timestamp: new Date().toISOString() });
+      if (pathname === '/api/health') return jsonResponse({ status: 'ok', service: 'pricegate-tools', version: '1.3.0', timestamp: new Date().toISOString() });
       if (pathname === '/openapi.json') return jsonResponse(buildOpenApiSpec(url.origin));
     }
     if (pathname === '/api/hts') {

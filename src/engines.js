@@ -1324,6 +1324,148 @@ export function validateBrazilCnpj(rawCnpj) {
   };
 }
 
+export function validateItalianTaxId(rawId) {
+  const cleaned = String(rawId || '').trim().toUpperCase().replace(/^IT\s*/i, '').replace(/[\s.-]/g, '');
+  if (/^\d{11}$/.test(cleaned)) {
+    if (cleaned === '00000000000') {
+      return { valid: false, type: 'PARTITA_IVA', normalized: cleaned, reason: 'Italian Partita IVA cannot be all zeros.' };
+    }
+    let s = 0;
+    for (let i = 0; i < 10; i++) {
+      const d = Number(cleaned[i]);
+      if (i % 2 === 0) {
+        s += d;
+      } else {
+        const dbl = d * 2;
+        s += dbl > 9 ? dbl - 9 : dbl;
+      }
+    }
+    const expected = (10 - (s % 10)) % 10;
+    const actual = Number(cleaned[10]);
+    const valid = actual === expected;
+    return {
+      valid,
+      type: 'PARTITA_IVA',
+      normalized: cleaned,
+      expectedCheckChar: String(expected),
+      reason: valid
+        ? 'Valid 11-digit Italian Partita IVA (Agenzia delle Entrate Modulo-10 passed).'
+        : `Invalid Italian Partita IVA check digit: expected ${expected}, got ${actual}.`,
+    };
+  }
+  if (/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(cleaned)) {
+    const oddMap = {
+      '0': 1, '1': 0, '2': 5, '3': 7, '4': 9, '5': 13, '6': 15, '7': 17, '8': 19, '9': 21,
+      A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21,
+      K: 2, L: 4, M: 18, N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14,
+      U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
+    };
+    const evenMap = {
+      '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+      A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9,
+      K: 10, L: 11, M: 12, N: 13, O: 14, P: 15, Q: 16, R: 17, S: 18, T: 19,
+      U: 20, V: 21, W: 22, X: 23, Y: 24, Z: 25,
+    };
+    let sum = 0;
+    for (let i = 0; i < 15; i++) {
+      const ch = cleaned[i];
+      sum += (i % 2 === 0) ? oddMap[ch] : evenMap[ch];
+    }
+    const expected = String.fromCharCode(65 + (sum % 26));
+    const actual = cleaned[15];
+    const valid = actual === expected;
+    return {
+      valid,
+      type: 'CODICE_FISCALE',
+      normalized: cleaned,
+      expectedCheckChar: expected,
+      reason: valid
+        ? 'Valid 16-character Italian Codice Fiscale (Modulo-26 CIN passed).'
+        : `Invalid Codice Fiscale CIN check letter: expected ${expected}, got ${actual}.`,
+    };
+  }
+  return {
+    valid: false,
+    type: 'UNKNOWN',
+    normalized: cleaned,
+    reason: 'Italian tax identifier must be an 11-digit Partita IVA (or IT + 11 digits) or a 16-character Codice Fiscale.',
+  };
+}
+
+export function validateSpanishTaxId(rawId) {
+  const cleaned = String(rawId || '').trim().toUpperCase().replace(/^ES[\s-]*/i, '').replace(/[\s.-]/g, '');
+  const dniLetters = 'TRWAGMYFPDXBNJZSQVHLCKE';
+  if (/^\d{8}[A-Z]$/.test(cleaned)) {
+    const num = Number(cleaned.slice(0, 8));
+    const expected = dniLetters[num % 23];
+    const actual = cleaned[8];
+    const valid = actual === expected;
+    return {
+      valid,
+      type: 'NIF',
+      normalized: cleaned,
+      expectedCheckChar: expected,
+      reason: valid ? 'Valid Spanish 9-character NIF/DNI (Modulo-23 passed).' : `Invalid Spanish NIF check letter: expected ${expected}, got ${actual}.`,
+    };
+  }
+  if (/^[XYZ]\d{7}[A-Z]$/.test(cleaned)) {
+    const prefixDigit = cleaned[0] === 'X' ? '0' : cleaned[0] === 'Y' ? '1' : '2';
+    const num = Number(prefixDigit + cleaned.slice(1, 8));
+    const expected = dniLetters[num % 23];
+    const actual = cleaned[8];
+    const valid = actual === expected;
+    return {
+      valid,
+      type: 'NIE',
+      normalized: cleaned,
+      expectedCheckChar: expected,
+      reason: valid ? 'Valid Spanish 9-character NIE (Modulo-23 passed).' : `Invalid Spanish NIE check letter: expected ${expected}, got ${actual}.`,
+    };
+  }
+  if (/^[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]$/.test(cleaned)) {
+    const orgType = cleaned[0];
+    const digits = cleaned.slice(1, 8);
+    let evenSum = 0;
+    let oddSum = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = Number(digits[i]);
+      if (i % 2 === 1) {
+        evenSum += d;
+      } else {
+        const dbl = d * 2;
+        oddSum += Math.floor(dbl / 10) + (dbl % 10);
+      }
+    }
+    const unit = (evenSum + oddSum) % 10;
+    const ctrlDigit = unit === 0 ? 0 : 10 - unit;
+    const ctrlLetter = 'JABCDEFGHI'[ctrlDigit];
+    const actual = cleaned[8];
+    const mustBeLetter = 'PQRSNW'.includes(orgType);
+    const mustBeDigit = 'ABEH'.includes(orgType);
+    const valid = mustBeLetter
+      ? actual === ctrlLetter
+      : mustBeDigit
+        ? actual === String(ctrlDigit)
+        : (actual === String(ctrlDigit) || actual === ctrlLetter);
+    const expected = mustBeLetter ? ctrlLetter : String(ctrlDigit);
+    return {
+      valid,
+      type: 'CIF',
+      normalized: cleaned,
+      expectedCheckChar: expected,
+      reason: valid
+        ? 'Valid Spanish 9-character corporate CIF (AEAT control character passed).'
+        : `Invalid Spanish corporate CIF control character: expected ${expected}, got ${actual}.`,
+    };
+  }
+  return {
+    valid: false,
+    type: 'UNKNOWN',
+    normalized: cleaned,
+    reason: 'Spanish tax ID must be a 9-character NIF (8 digits + letter), NIE (X/Y/Z + 7 digits + letter), or corporate CIF (letter + 7 digits + control).',
+  };
+}
+
 export function decodeZatcaQrBase64(b64Input) {
   const cleaned = String(b64Input || '').trim().replace(/\s+/g, '');
   if (!cleaned || cleaned.length < 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
@@ -1483,15 +1625,19 @@ export function validateGlobalEInvoice(input = {}) {
       ? countryHint
       : /^T\d+$/i.test(compactId)
         ? 'JP'
-        : /^FR[A-Z0-9]{2}\d{9}$/.test(compactId) || /^\d{9}$/.test(compactId) || /^\d{3}\s+\d{3}\s+\d{3}\s+\d{5}$/.test(rawTaxId)
-          ? 'FR'
-          : /^3\d{13}3$/.test(compactId)
-            ? 'SA'
-            : /^\d{3}-\d{2}-\d{5}$/.test(rawTaxId)
-              ? 'KR'
-              : /^[0-9A-Z]{12}\d{2}$/.test(compactId)
-                ? 'BR'
-                : 'PL';
+        : /^IT\d{11}$/.test(compactId) || /^\d{11}$/.test(compactId) || /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(compactId)
+          ? 'IT'
+          : /^ES[A-Z0-9]{9}$/.test(compactId) || /^(?:\d{8}[A-Z]|[XYZ]\d{7}[A-Z]|[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J])$/.test(compactId)
+            ? 'ES'
+            : /^FR[A-Z0-9]{2}\d{9}$/.test(compactId) || /^\d{9}$/.test(compactId) || /^\d{3}\s+\d{3}\s+\d{3}\s+\d{5}$/.test(rawTaxId)
+              ? 'FR'
+              : /^3\d{13}3$/.test(compactId)
+                ? 'SA'
+                : /^\d{3}-\d{2}-\d{5}$/.test(rawTaxId)
+                  ? 'KR'
+                  : /^[0-9A-Z]{12}\d{2}$/.test(compactId)
+                    ? 'BR'
+                    : 'PL';
     const findings = [];
     let taxIdValid = false;
     let normalized = rawTaxId;
@@ -1525,6 +1671,16 @@ export function validateGlobalEInvoice(input = {}) {
       taxIdValid = r.valid;
       normalized = r.normalized;
       if (!r.valid) findings.push({ id: 'KR_BRN_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Korea NTS 사업자등록번호 Checksum', message: r.reason, fix: 'Provide a valid 10-digit South Korean Business Registration Number (사업자등록번호) passing NTS weights [1,3,7,1,3,7,1,3,5].' });
+    } else if (inferred === 'IT') {
+      const r = validateItalianTaxId(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'IT_TAX_ID_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Italy Partita IVA / Codice Fiscale', message: r.reason, fix: 'Provide a valid 11-digit Italian Partita IVA (Modulo-10) or 16-char Codice Fiscale (Modulo-26 CIN).' });
+    } else if (inferred === 'ES') {
+      const r = validateSpanishTaxId(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'ES_NIF_CIF_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Spain AEAT NIF / NIE / CIF', message: r.reason, fix: 'Provide a valid 9-character Spanish NIF/NIE (Modulo-23) or corporate CIF.' });
     } else {
       throw new Error(`Unsupported standalone taxId country "${inferred}"`);
     }
@@ -1542,6 +1698,10 @@ export function validateGlobalEInvoice(input = {}) {
       detected = 'BR';
     } else if (rootLocal === 'TaxInvoice') {
       detected = 'KR';
+    } else if (rootLocal === 'FatturaElettronica') {
+      detected = 'IT';
+    } else if (rootLocal === 'RegistroAlta' || rootLocal === 'RegFactuSistemaFacturacion' || nodes.some((n) => n.local === 'RegistroAlta' || n.local === 'Encadenamiento')) {
+      detected = 'ES';
     } else if (rootLocal === 'Invoice') {
       const cust = (firstExact('Invoice/CustomizationID')?.text || '').toLowerCase();
       const prof = (firstExact('Invoice/ProfileID')?.text || '').toLowerCase();
@@ -2180,6 +2340,272 @@ export function validateGlobalEInvoice(input = {}) {
       taxId: supplierCheck.valid ? supplierCheck.normalized : (supplierBrnRaw || null),
       taxIdValid: supplierCheck.valid,
       totals: { taxExclusive: chargeTotal, taxAmount: taxTotal, taxInclusive: grandTotal },
+      findings,
+    });
+  }
+
+  // --- ITALY: FatturaPA v1.2.2 (SDI) & Partita IVA / Codice Fiscale ---
+  if (detected === 'IT') {
+    const findings = [];
+    if (rootLocal !== 'FatturaElettronica') {
+      findings.push({
+        id: 'IT_FATTURAPA_ROOT_INVALID', severity: 'CRITICAL', rule: 'SDI FatturaPA v1.2.2 Schema',
+        message: `Expected Italian SDI <FatturaElettronica> root element, found <${rootLocal}>.`,
+        fix: 'Use <p:FatturaElettronica versione="FPR12"> conforming to Agenzia delle Entrate FatturaPA v1.2.2.',
+      });
+      return finalizeGlobalResult({ country: 'IT', format: 'FATTURAPA_1_2_2', findings });
+    }
+
+    const fmtTx = firstEnding('DatiTrasmissione/FormatoTrasmissione')?.text?.trim() || '';
+    if (!['FPR12', 'FPA12', 'FSM10'].includes(fmtTx)) {
+      findings.push({
+        id: 'IT_SDI_00428_FORMATO_INVALID', severity: 'CRITICAL', rule: 'SDI Error 00428 (FormatoTrasmissione)',
+        message: `Missing or invalid <FormatoTrasmissione> "${fmtTx}" (must be FPR12 for B2B/B2C, FPA12 for PA, or FSM10).`,
+        fix: 'Set <FormatoTrasmissione>FPR12</FormatoTrasmissione> (and matching versione attribute on FatturaElettronica).',
+      });
+    }
+
+    const codDest = firstEnding('DatiTrasmissione/CodiceDestinatario')?.text?.trim() || '';
+    const pecDest = firstEnding('DatiTrasmissione/PECDestinatario')?.text?.trim() || '';
+    const expectedLen = fmtTx === 'FPA12' ? 6 : 7;
+    if (!codDest || (fmtTx === 'FPA12' ? !/^[A-Z0-9]{6}$/.test(codDest) : !/^[A-Z0-9]{7}$/.test(codDest))) {
+      findings.push({
+        id: 'IT_SDI_00311_CODICE_DESTINATARIO_INVALID', severity: 'CRITICAL', rule: 'SDI Error 00311 (CodiceDestinatario)',
+        message: `Invalid <CodiceDestinatario> "${codDest}" (expected ${expectedLen} uppercase alphanumeric chars, e.g. "0000000" + PEC or 7-char SDI hub code, or "XXXXXXX" for foreign buyers).`,
+        fix: 'Set a valid 7-character SDI CodiceDestinatario (or "0000000" with <PECDestinatario>).',
+      });
+    } else if (codDest === '0000000' && !pecDest) {
+      findings.push({
+        id: 'IT_SDI_PEC_RECOMMENDED', severity: 'MEDIUM', rule: 'SDI CodiceDestinatario 0000000',
+        message: 'CodiceDestinatario is "0000000" without <PECDestinatario> (relies on buyer Cassetto Fiscale pre-registered address).',
+        fix: 'Include <PECDestinatario>fatture@pec.cliente.it</PECDestinatario> or buyer 7-char SDI code.',
+      });
+    }
+
+    const sellerPivaRaw = nodes.find((n) => n.path.includes('CedentePrestatore/') && n.path.endsWith('IdFiscaleIVA/IdCodice') && n.text)?.text?.trim() || '';
+    const sellerPiva = validateItalianTaxId(sellerPivaRaw);
+    if (!sellerPivaRaw || !sellerPiva.valid || sellerPiva.type !== 'PARTITA_IVA') {
+      findings.push({
+        id: 'IT_SDI_00301_CEDENTE_PIVA_INVALID', severity: 'CRITICAL', rule: 'SDI Error 00301 (CedentePrestatore Partita IVA)',
+        message: sellerPivaRaw ? `Seller Partita IVA "${sellerPivaRaw}" failed Modulo-10: ${sellerPiva.reason}` : 'Missing mandatory Seller <IdFiscaleIVA><IdCodice> in <CedentePrestatore>.',
+        fix: 'Provide a valid 11-digit Italian Partita IVA inside <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdCodice>.',
+      });
+    }
+
+    const buyerCountry = nodes.find((n) => n.path.includes('CessionarioCommittente/') && n.path.endsWith('IdFiscaleIVA/IdPaese') && n.text)?.text?.trim().toUpperCase() || '';
+    const buyerPivaRaw = nodes.find((n) => n.path.includes('CessionarioCommittente/') && n.path.endsWith('IdFiscaleIVA/IdCodice') && n.text)?.text?.trim() || '';
+    const buyerCfRaw = nodes.find((n) => n.path.includes('CessionarioCommittente/') && n.local === 'CodiceFiscale' && n.text)?.text?.trim() || '';
+    if (!buyerPivaRaw && !buyerCfRaw) {
+      findings.push({
+        id: 'IT_SDI_00417_CESSIONARIO_ID_MISSING', severity: 'CRITICAL', rule: 'SDI Error 00417 (CessionarioCommittente ID)',
+        message: 'CessionarioCommittente (Buyer) must specify at least <IdFiscaleIVA> or <CodiceFiscale>.',
+        fix: 'Include buyer 11-digit Partita IVA or 16-character Codice Fiscale under <CessionarioCommittente><DatiAnagrafici>.',
+      });
+    } else {
+      if (buyerPivaRaw && (!buyerCountry || buyerCountry === 'IT')) {
+        const bCheck = validateItalianTaxId(buyerPivaRaw);
+        if (!bCheck.valid) {
+          findings.push({
+            id: 'IT_SDI_00305_CESSIONARIO_PIVA_INVALID', severity: 'HIGH', rule: 'SDI Error 00305 (Buyer Partita IVA)',
+            message: `Buyer Italian Partita IVA "${buyerPivaRaw}" failed checksum: ${bCheck.reason}`,
+            fix: 'Correct the 11-digit buyer <IdCodice> or set foreign <IdPaese> with CodiceDestinatario "XXXXXXX".',
+          });
+        }
+      }
+      if (buyerCfRaw) {
+        const cfCheck = validateItalianTaxId(buyerCfRaw);
+        if (!cfCheck.valid) {
+          findings.push({
+            id: 'IT_SDI_00306_CODICE_FISCALE_INVALID', severity: 'HIGH', rule: 'SDI Error 00306 (Buyer CodiceFiscale)',
+            message: `Buyer Codice Fiscale "${buyerCfRaw}" failed checksum: ${cfCheck.reason}`,
+            fix: 'Verify the 16-char alphanumeric Codice Fiscale CIN letter (or 11-digit numeric corporate Codice Fiscale).',
+          });
+        }
+      }
+    }
+
+    const invoiceId = firstEnding('DatiGeneraliDocumento/Numero')?.text?.trim() || null;
+    const issueDate = firstEnding('DatiGeneraliDocumento/Data')?.text?.trim() || '';
+    const currency = firstEnding('DatiGeneraliDocumento/Divisa')?.text?.trim().toUpperCase() || 'EUR';
+    if (!invoiceId) {
+      findings.push({ id: 'IT_NUMERO_MISSING', severity: 'CRITICAL', rule: 'DatiGeneraliDocumento/Numero', message: 'Missing mandatory invoice number <Numero>.', fix: 'Add <Numero>FPR-2026/108</Numero> in <DatiGeneraliDocumento>.' });
+    }
+    const dm = issueDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm || !isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      findings.push({ id: 'IT_DATA_INVALID', severity: 'CRITICAL', rule: 'DatiGeneraliDocumento/Data', message: `Invalid or missing <Data> "${issueDate}" (expected YYYY-MM-DD).`, fix: 'Set <Data>2026-12-20</Data>.' });
+    }
+
+    const riepiloghi = nodes.filter((n) => n.local === 'DatiRiepilogo');
+    let sumImponibile = 0;
+    let sumImposta = 0;
+    for (const r of riepiloghi) {
+      const imp = parseOptionalAmount(r.children.find((c) => c.local === 'ImponibileImporto')?.text);
+      const aliq = parseOptionalAmount(r.children.find((c) => c.local === 'AliquotaIVA')?.text);
+      const tax = parseOptionalAmount(r.children.find((c) => c.local === 'Imposta')?.text);
+      const natura = r.children.find((c) => c.local === 'Natura')?.text?.trim() || '';
+      if (typeof imp === 'number') sumImponibile += imp;
+      if (typeof tax === 'number') sumImposta += tax;
+      if (aliq === 0 && !natura) {
+        findings.push({
+          id: 'IT_SDI_00400_NATURA_MISSING', severity: 'CRITICAL', rule: 'SDI Error 00400 (AliquotaIVA 0% without Natura)',
+          message: 'DatiRiepilogo has <AliquotaIVA>0.00</AliquotaIVA> without mandatory <Natura> exemption code (e.g. N2.2, N3.2, N4).',
+          fix: 'Specify exact sub-code <Natura>N3.2</Natura> (N1..N7; top-level N2/N3/N6 require sub-codes in FatturaPA v1.2.2).',
+        });
+      }
+      if (typeof imp === 'number' && typeof aliq === 'number' && typeof tax === 'number') {
+        const expTax = round2(imp * (aliq / 100));
+        if (Math.abs(expTax - tax) > 0.02) {
+          findings.push({
+            id: 'IT_SDI_00422_IMPOSTA_MISMATCH', severity: 'CRITICAL', rule: 'SDI Error 00422 (DatiRiepilogo Imposta)',
+            message: `Imposta (${tax}) does not match ImponibileImporto (${imp}) * AliquotaIVA (${aliq}%) = ${expTax}.`,
+            fix: 'Reconcile <Imposta> in <DatiRiepilogo> to within ±0.01 EUR.',
+          });
+        }
+      }
+    }
+
+    const importoTotale = parseOptionalAmount(firstEnding('DatiGeneraliDocumento/ImportoTotaleDocumento')?.text);
+    const computedGross = riepiloghi.length ? round2(sumImponibile + sumImposta) : null;
+
+    return finalizeGlobalResult({
+      country: 'IT',
+      format: 'FATTURAPA_1_2_2',
+      invoiceId,
+      currency,
+      taxId: sellerPivaRaw || null,
+      taxIdValid: sellerPiva.valid,
+      totals: {
+        taxExclusive: riepiloghi.length ? round2(sumImponibile) : null,
+        taxAmount: riepiloghi.length ? round2(sumImposta) : null,
+        taxInclusive: importoTotale ?? computedGross,
+      },
+      findings,
+    });
+  }
+
+  // --- SPAIN: AEAT VeriFactu 2026 (RD 1007/2023 / Orden HAC/1177/2024) & NIF/NIE/CIF ---
+  if (detected === 'ES') {
+    const findings = [];
+    const hasAlta = rootLocal === 'RegistroAlta' || rootLocal === 'RegFactuSistemaFacturacion' || nodes.some((n) => n.local === 'RegistroAlta');
+    if (!hasAlta) {
+      findings.push({
+        id: 'ES_VERIFACTU_ROOT_INVALID', severity: 'CRITICAL', rule: 'AEAT VeriFactu Orden HAC/1177/2024',
+        message: `Expected Spanish AEAT VeriFactu <RegFactuSistemaFacturacion> or <RegistroAlta> XML, found <${rootLocal}>.`,
+        fix: 'Generate AEAT VeriFactu XML containing <RegistroAlta> with <IDFactura>, <TipoFactura>, <CuotaTotal>, <ImporteTotal>, and SHA-256 <Huella>.',
+      });
+      return finalizeGlobalResult({ country: 'ES', format: 'ES_AEAT_VERIFACTU', findings });
+    }
+
+    const emisorNifRaw =
+      firstEnding('IDEmisorFactura')?.text?.trim() ||
+      nodes.find((n) => (n.path.includes('ObligadoEmision/') || n.path.includes('Cabecera/')) && n.local === 'NIF' && n.text)?.text?.trim() || '';
+    const emisorCheck = validateSpanishTaxId(emisorNifRaw);
+    if (!emisorNifRaw || !emisorCheck.valid) {
+      findings.push({
+        id: 'ES_VERIFACTU_EMISOR_NIF_INVALID', severity: 'CRITICAL', rule: 'AEAT VeriFactu IDEmisorFactura (NIF/CIF)',
+        message: emisorNifRaw ? `Issuer NIF/CIF "${emisorNifRaw}" failed AEAT checksum: ${emisorCheck.reason}` : 'Missing mandatory issuer <IDEmisorFactura> / <ObligadoEmision><NIF>.',
+        fix: 'Provide a valid 9-character Spanish NIF, NIE, or corporate CIF in <IDEmisorFactura>.',
+      });
+    }
+
+    const invoiceId = firstEnding('NumSerieFactura')?.text?.trim() || null;
+    if (!invoiceId) {
+      findings.push({ id: 'ES_NUM_SERIE_MISSING', severity: 'CRITICAL', rule: 'IDFactura/NumSerieFactura', message: 'Missing <NumSerieFactura> invoice series & number.', fix: 'Add <NumSerieFactura>VF-2026-0001</NumSerieFactura> inside <IDFactura>.' });
+    }
+
+    const fechaExp = firstEnding('FechaExpedicionFactura')?.text?.trim() || '';
+    const dmEs = fechaExp.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    const dmIso = fechaExp.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dmIso) {
+      findings.push({
+        id: 'ES_VERIFACTU_DATE_FORMAT_DDMMYYYY', severity: 'HIGH', rule: 'AEAT VeriFactu FechaExpedicionFactura (DD-MM-YYYY)',
+        message: `<FechaExpedicionFactura> "${fechaExp}" uses YYYY-MM-DD; AEAT VeriFactu XSD strictly mandates DD-MM-YYYY.`,
+        fix: `Format date as "${dmIso[3]}-${dmIso[2]}-${dmIso[1]}" (DD-MM-YYYY).`,
+      });
+    } else if (!dmEs || !isValidCalendarDate(dmEs[3], dmEs[2], dmEs[1])) {
+      findings.push({
+        id: 'ES_VERIFACTU_DATE_INVALID', severity: 'CRITICAL', rule: 'IDFactura/FechaExpedicionFactura',
+        message: `Missing or invalid <FechaExpedicionFactura> "${fechaExp}" (must be DD-MM-YYYY).`,
+        fix: 'Set <FechaExpedicionFactura>20-12-2026</FechaExpedicionFactura>.',
+      });
+    }
+
+    const tipoFactura = firstEnding('TipoFactura')?.text?.trim() || '';
+    if (!['F1', 'F2', 'F3', 'R1', 'R2', 'R3', 'R4', 'R5'].includes(tipoFactura)) {
+      findings.push({
+        id: 'ES_TIPO_FACTURA_INVALID', severity: 'CRITICAL', rule: 'RegistroAlta/TipoFactura',
+        message: `Missing or invalid <TipoFactura> "${tipoFactura}" (expected F1 standard, F2 simplified, F3, or R1..R5 rectificativa).`,
+        fix: 'Set <TipoFactura>F1</TipoFactura> for standard B2B invoices or <TipoFactura>F2</TipoFactura> for simplified tickets.',
+      });
+    }
+
+    const destNifRaw = nodes.find((n) => n.path.includes('Destinatarios/') && n.local === 'NIF' && n.text)?.text?.trim() || '';
+    const hasIdOtro = nodes.some((n) => n.path.includes('Destinatarios/') && n.local === 'IDOtro');
+    if (tipoFactura === 'F1' && !destNifRaw && !hasIdOtro) {
+      findings.push({
+        id: 'ES_F1_DESTINATARIO_MISSING', severity: 'HIGH', rule: 'AEAT VeriFactu TipoFactura F1 Destinatarios',
+        message: 'Standard B2B invoice (<TipoFactura>F1</TipoFactura>) requires <Destinatarios> with Spanish <NIF> or foreign <IDOtro>.',
+        fix: 'Add <Destinatarios><IDDestinatario><NombreRazon>...</NombreRazon><NIF>B12345674</NIF></IDDestinatario></Destinatarios>.',
+      });
+    } else if (destNifRaw) {
+      const destCheck = validateSpanishTaxId(destNifRaw);
+      if (!destCheck.valid) {
+        findings.push({
+          id: 'ES_DESTINATARIO_NIF_INVALID', severity: 'HIGH', rule: 'Destinatarios/IDDestinatario/NIF',
+          message: `Recipient NIF/CIF "${destNifRaw}" failed AEAT checksum: ${destCheck.reason}`,
+          fix: 'Correct recipient 9-character Spanish NIF/NIE/CIF or use <IDOtro> for non-Spanish EU/foreign buyers.',
+        });
+      }
+    }
+
+    const huella = firstEnding('Huella')?.text?.trim() || '';
+    const tipoHuella = firstEnding('TipoHuella')?.text?.trim() || '01';
+    const primerRegistro = firstEnding('Encadenamiento/PrimerRegistro')?.text?.trim().toUpperCase() || '';
+    const prevHuella = firstEnding('RegistroAnterior/Huella')?.text?.trim() || '';
+    if (!/^[0-9A-F]{64}$/i.test(huella)) {
+      findings.push({
+        id: 'ES_VERIFACTU_HUELLA_SHA256_INVALID', severity: 'CRITICAL', rule: 'Orden HAC/1177/2024 Art. 13 (Huella SHA-256)',
+        message: `Missing or invalid 64-hex-character SHA-256 invoice chain hash <Huella> "${huella}".`,
+        fix: 'Compute 64-char uppercase hexadecimal SHA-256 hash (<TipoHuella>01</TipoHuella>) over canonical VeriFactu fields.',
+      });
+    }
+    if (primerRegistro !== 'S' && !/^[0-9A-F]{64}$/i.test(prevHuella)) {
+      findings.push({
+        id: 'ES_VERIFACTU_ENCADENAMIENTO_MISSING', severity: 'HIGH', rule: 'VeriFactu Encadenamiento (Hash Chain)',
+        message: 'Missing hash-chain anchor: specify either <PrimerRegistro>S</PrimerRegistro> or <RegistroAnterior> with 64-hex <Huella>.',
+        fix: 'Include <Encadenamiento><RegistroAnterior><IDEmisorFactura>...</IDEmisorFactura><Huella>...</Huella></RegistroAnterior></Encadenamiento>.',
+      });
+    }
+    if (tipoHuella && tipoHuella !== '01') {
+      findings.push({ id: 'ES_TIPO_HUELLA_UNSUPPORTED', severity: 'MEDIUM', rule: 'TipoHuella', message: `Unexpected <TipoHuella> "${tipoHuella}" (AEAT specifies "01" for SHA-256).`, fix: 'Use <TipoHuella>01</TipoHuella>.' });
+    }
+
+    const baseInputs = nodes.filter((n) => n.local === 'BaseImponibleOimporteNoSujeto' && n.text).map((n) => parseOptionalAmount(n.text)).filter((v) => typeof v === 'number');
+    const sumBase = baseInputs.length ? round2(baseInputs.reduce((a, b) => a + b, 0)) : null;
+    const cuotaTotal = parseOptionalAmount(firstEnding('CuotaTotal')?.text);
+    const importeTotal = parseOptionalAmount(firstEnding('ImporteTotal')?.text);
+    if (cuotaTotal === null || importeTotal === null) {
+      findings.push({
+        id: 'ES_VERIFACTU_TOTALS_MISSING', severity: 'CRITICAL', rule: 'RegistroAlta CuotaTotal / ImporteTotal',
+        message: 'Missing mandatory <CuotaTotal> or <ImporteTotal> on <RegistroAlta>.',
+        fix: 'Provide <CuotaTotal>210.00</CuotaTotal> and <ImporteTotal>1210.00</ImporteTotal>.',
+      });
+    } else if (sumBase !== null && Math.abs(round2(sumBase + cuotaTotal) - importeTotal) > 0.02) {
+      findings.push({
+        id: 'ES_VERIFACTU_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'AEAT VeriFactu Desglose vs ImporteTotal',
+        message: `Sum of BaseImponible (${sumBase}) + CuotaTotal (${cuotaTotal}) != ImporteTotal (${importeTotal}).`,
+        fix: 'Reconcile <DetalleDesglose> bases, <CuotaTotal>, and <ImporteTotal>.',
+      });
+    }
+
+    return finalizeGlobalResult({
+      country: 'ES',
+      format: 'ES_AEAT_VERIFACTU',
+      invoiceId,
+      currency: 'EUR',
+      taxId: emisorCheck.normalized || emisorNifRaw || null,
+      taxIdValid: emisorCheck.valid,
+      totals: { taxExclusive: sumBase, taxAmount: cuotaTotal, taxInclusive: importeTotal },
       findings,
     });
   }

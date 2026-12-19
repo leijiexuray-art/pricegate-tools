@@ -110,16 +110,16 @@ export const MCP_TOOLS = [
   },
   {
     name: 'validate_global_einvoice',
-    description: 'Validate mandatory 2026-2027 global e-invoice XML schemas and national tax ID checksums: Poland KSeF FA(3) & 10-digit NIP Modulo-11, Saudi Arabia ZATCA Fatoora Phase 2 UBL & TLV Base64 QR code decoder, France Factur-X Sept 2026 (DGFiP BT-47 Buyer SIREN) & SIREN/SIRET/La Poste Luhn/FR TVA key, South Korea NTS 전자세금계산서 (<TaxInvoice>) & 10-digit 사업자등록번호 checksum, Japan Qualified Invoice (PINT-JP) & 13-digit T-Number Modulo-9, Brazil NF-e 4.00 Reforma Tributária IBS/CBS & 14-char numeric/alphanumeric CNPJ Modulo-11, plus Germany/EU EN 16931.',
-    annotations: { title: 'Global E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Factur-X 2026, Korea e-Tax, Japan T-Number, Brazil NF-e)', ...READONLY_ANNOTATIONS },
+    description: 'Validate mandatory 2026-2027 global e-invoice XML schemas and national tax ID checksums across 8+ jurisdictions: Poland KSeF FA(3) & NIP, Saudi ZATCA Fatoora Phase 2 & TLV Base64 QR decoder, France Factur-X Sept 2026 (BT-47 Buyer SIREN) & SIREN/SIRET/TVA, Italy FatturaPA v1.2.2 (SDI) & Partita IVA/Codice Fiscale, Spain AEAT VeriFactu 2026 (SHA-256 Huella) & NIF/NIE/CIF, South Korea NTS 전자세금계산서 & 사업자등록번호, Japan Qualified Invoice (PINT-JP) & T-Number, Brazil NF-e 4.00 IBS/CBS & Alphanumeric CNPJ, plus Germany/EU EN 16931.',
+    annotations: { title: 'Global E-Invoice & Tax Checksum Validator (KSeF, ZATCA, Factur-X, FatturaPA, VeriFactu, Korea, Japan, Brazil)', ...READONLY_ANNOTATIONS },
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, France Factur-X 2026 <CrossIndustryInvoice>/<Invoice>, South Korea NTS <TaxInvoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>/<NFe>, or EU EN 16931).' },
-        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'FR', 'KR', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
+        xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, France Factur-X <CrossIndustryInvoice>, Italy <FatturaElettronica>, Spain VeriFactu <RegFactuSistemaFacturacion>/<RegistroAlta>, Korea <TaxInvoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>, or EU EN 16931).' },
+        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'FR', 'KR', 'IT', 'ES', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
         qrBase64: { type: 'string', description: 'Optional standalone Saudi ZATCA Fatoora TLV Base64 QR payload to decode and verify.' },
-        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, French SIREN/SIRET/FR TVA, Korean 사업자등록번호 BRN, Japan T-Number, Brazil numeric/alphanumeric CNPJ, or Saudi 15-digit VAT TRN).' },
+        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, French SIREN/SIRET/TVA, Italian Partita IVA/Codice Fiscale, Spanish NIF/NIE/CIF, Korean 사업자등록번호, Japan T-Number, Brazil numeric/alphanumeric CNPJ, or Saudi 15-digit VAT TRN).' },
       },
     },
   },
@@ -179,7 +179,7 @@ function handleRpcMessage(msg) {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.2.0' },
+      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.3.0' },
       instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, German ZUGFeRD/XRechnung to DATEV EXTF CSV conversion, Global 2026-2027 e-invoices (Poland KSeF FA(3)/NIP, Saudi ZATCA Phase 2/TLV QR, France Factur-X 2026/SIREN/SIRET/TVA, South Korea NTS 전자세금계산서/사업자등록번호, Japan T-Number, Brazil NF-e IBS/CBS/Alphanumeric CNPJ), EU EN 16931 e-invoices, PostgreSQL migrations, OpenAPI 3.x breaking diffs, and Supabase RLS security.',
     });
   }
@@ -266,7 +266,7 @@ export async function handleMcpRoute(request, url) {
     const card = {
       name: 'pricegate-edge-tools',
       title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP',
-      version: '1.2.0',
+      version: '1.3.0',
       endpoint: `${SITE.origin}/mcp`,
       transport: 'streamable-http',
       authentication: 'none',
