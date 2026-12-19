@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import app from '../src/index.js';
 import { SITE } from '../src/seo.js';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASE = SITE.origin;
 
 const postMcp = (payload, headers = {}) =>
@@ -36,24 +40,32 @@ test('MCP initialize handshake, notifications/initialized 202, and SSE GET 405 c
 
   const browserGet = await app.fetch(new Request(`${BASE}/mcp`, { method: 'GET', headers: { accept: 'application/json' } }));
   assert.equal(browserGet.status, 200);
-  assert.equal((await browserGet.json()).toolCount, 5);
+  assert.equal((await browserGet.json()).toolCount, 7);
 
   const wellKnown = await app.fetch(new Request(`${BASE}/.well-known/mcp.json`));
   assert.equal(wellKnown.status, 200);
-  assert.equal((await wellKnown.json()).authentication, 'none');
+  const wkJson = await wellKnown.json();
+  assert.equal(wkJson.authentication, 'none');
+  assert.equal(wkJson.tools.length, 7);
 
   const llmsTxt = await app.fetch(new Request(`${BASE}/llms.txt`));
   assert.equal(llmsTxt.status, 200);
   const llmsBody = await llmsTxt.text();
   assert.ok(llmsBody.includes(`${BASE}/mcp`));
   assert.ok(llmsBody.includes('calc_us_hts_duty'));
+  assert.ok(llmsBody.includes('convert_einvoice_to_datev_csv'));
+  assert.ok(llmsBody.includes('validate_global_einvoice'));
+  assert.ok(llmsBody.includes('/datev'));
+  assert.ok(llmsBody.includes('/global-einvoice'));
   assert.ok(llmsBody.includes('/guides/factur-x-en16931-xml-validation-checklist'));
+  assert.ok(llmsBody.includes('/guides/zugferd-xrechnung-datev-buchungsstapel-csv-konvertieren'));
+  assert.ok(llmsBody.includes('/guides/zatca-qr-code-tlv-base64-decoder-explained-ar'));
 });
 
-test('MCP tools/list returns all 5 annotated tools and tools/call executes all 5 engines', async () => {
+test('MCP tools/list returns all 7 annotated tools and tools/call executes all 7 engines', async () => {
   const listRes = await postMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   const { tools } = (await listRes.json()).result;
-  assert.equal(tools.length, 5);
+  assert.equal(tools.length, 7);
   for (const t of tools) {
     assert.equal(t.annotations.readOnlyHint, true);
     assert.equal(t.inputSchema.type, 'object');
@@ -106,6 +118,38 @@ test('MCP tools/list returns all 5 annotated tools and tools/call executes all 5
     params: { name: 'validate_eu_einvoice', arguments: { xml: '<Invoice><cbc:ID>INV-1</cbc:ID></Invoice>' } },
   });
   assert.equal((await einvCall.json()).result.structuredContent.valid, false);
+
+  const datevCall = await postMcp({
+    jsonrpc: '2.0',
+    id: 12,
+    method: 'tools/call',
+    params: {
+      name: 'convert_einvoice_to_datev_csv',
+      arguments: {
+        konto: '8400',
+        gegenkonto: '70000',
+        xml: '<Invoice xmlns:cbc="urn:cbc" xmlns:cac="urn:cac"><cbc:ID>XR-1</cbc:ID><cbc:IssueDate>2026-12-18</cbc:IssueDate><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cac:AccountingSupplierParty><cac:Party><cac:PartyLegalEntity><cbc:RegistrationName>Seller GmbH</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingSupplierParty><cac:TaxTotal><cbc:TaxAmount currencyID="EUR">19.00</cbc:TaxAmount></cac:TaxTotal><cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>100.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>119.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal></Invoice>',
+      },
+    },
+  });
+  const datevRes = (await datevCall.json()).result;
+  assert.equal(datevRes.isError, false);
+  assert.equal(datevRes.structuredContent.bookingRow.umsatz, '119,00');
+  assert.equal(datevRes.structuredContent.bookingRow.buSchluessel, '9');
+
+  const globalCall = await postMcp({
+    jsonrpc: '2.0',
+    id: 13,
+    method: 'tools/call',
+    params: {
+      name: 'validate_global_einvoice',
+      arguments: { country: 'JP', taxId: 'T7000012050002' },
+    },
+  });
+  const globalRes = (await globalCall.json()).result;
+  assert.equal(globalRes.isError, false);
+  assert.equal(globalRes.structuredContent.valid, true);
+  assert.equal(globalRes.structuredContent.taxIdValid, true);
 });
 
 test('MCP error handling: parse error, unknown method, unknown tool, tool validation error, batch RPC', async () => {
@@ -129,4 +173,26 @@ test('MCP error handling: parse error, unknown method, unknown tool, tool valida
   const batchJson = await batch.json();
   assert.equal(batchJson.length, 1);
   assert.equal(batchJson[0].id, 11);
+});
+
+test('Official MCP Registry server.json and GitHub OIDC publish-mcp.yml conform to 2025-12-11 schema', () => {
+  const serverJson = JSON.parse(readFileSync(join(__dirname, '..', 'server.json'), 'utf8'));
+  assert.equal(serverJson.$schema, 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json');
+  assert.equal(serverJson.name, 'io.github.leijiexuray-art/pricegate-tools');
+  assert.equal(serverJson.title, 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP');
+  assert.ok(serverJson.title.length >= 1 && serverJson.title.length <= 100);
+  assert.ok(serverJson.description.length >= 1 && serverJson.description.length <= 100);
+  assert.equal(serverJson.version, '1.1.0');
+  assert.equal(serverJson.repository.url, 'https://github.com/leijiexuray-art/pricegate-tools');
+  assert.equal(serverJson.repository.source, 'github');
+  assert.equal(serverJson.remotes.length, 1);
+  assert.equal(serverJson.remotes[0].type, 'streamable-http');
+  assert.equal(serverJson.remotes[0].url, 'https://pricegate-tools.leijiexuray.workers.dev/mcp');
+
+  const workflowYml = readFileSync(join(__dirname, '..', '.github', 'workflows', 'publish-mcp.yml'), 'utf8');
+  assert.match(workflowYml, /workflow_dispatch:/);
+  assert.match(workflowYml, /id-token:\s*write/);
+  assert.match(workflowYml, /mcp-publisher_linux_amd64\.tar\.gz/);
+  assert.match(workflowYml, /\.\/mcp-publisher login github-oidc/);
+  assert.match(workflowYml, /\.\/mcp-publisher publish/);
 });

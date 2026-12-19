@@ -19,24 +19,24 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 37 indexed URLs (home, 5 tools, guides index and 30 guides)', async () => {
+test('sitemap.xml lists all 54 indexed URLs (home, 7 tools, guides index and 45 guides)', async () => {
   assert.equal(SITE.lastmod, '2026-12-18');
-  assert.equal(GUIDES.length, 30);
-  assert.equal(allUrls().length, 37);
+  assert.equal(GUIDES.length, 45);
+  assert.equal(allUrls().length, 54);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /xml/);
   const xml = await res.text();
-  for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
+  for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 37);
+  assert.equal((xml.match(/<url>/g) || []).length, 54);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
   assert.equal(GOOGLE_SITE_VERIFICATION, 'hJl-S9krADDUff7QPmabvEhb82qbBSIusz-w1FPMbIY');
-  for (const path of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice']) {
+  for (const path of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice']) {
     const res = await get(path);
     assert.equal(res.status, 200);
     const html = await res.text();
@@ -47,6 +47,8 @@ test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ
     assert.ok(html.includes('href="/guides"'), `guides nav ${path}`);
     assert.ok(html.includes('href="/openapi"'), `openapi nav ${path}`);
     assert.ok(html.includes('href="/einvoice"'), `einvoice nav ${path}`);
+    assert.ok(html.includes('href="/datev"'), `datev nav ${path}`);
+    assert.ok(html.includes('href="/global-einvoice"'), `global-einvoice nav ${path}`);
     const types = ldBlocks(html).map((o) => o['@type']);
     assert.ok(types.includes('FAQPage'), `FAQPage ${path}`);
     if (path !== '/') assert.ok(types.includes('WebApplication'), `WebApplication ${path}`);
@@ -54,7 +56,7 @@ test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ
   }
 });
 
-test('guides index and all 30 expected guide slugs render with TechArticle JSON-LD and tool link', async () => {
+test('guides index and all 45 expected guide slugs (including 15 native DE/PL/AR/JA/PT guides) render with localized <html lang dir> and TechArticle JSON-LD', async () => {
   const expectedSlugs = [
     'section-301-tariff-calculator-china-imports',
     'mpf-hmf-customs-fees-explained',
@@ -86,8 +88,27 @@ test('guides index and all 30 expected guide slugs render with TechArticle JSON-
     'postgres-lock-timeout-prevent-migration-outages',
     'postgres-drop-index-concurrently-invalid-cleanup',
     'openapi-semver-major-minor-patch-rules',
+    'zugferd-xrechnung-datev-buchungsstapel-csv-konvertieren',
+    'datev-bu-schluessel-9-8-skr03-skr04-e-rechnung-automatisierung',
+    'e-rechnungspflicht-2025-2027-xrechnung-zugferd-validierung-dsgvo',
+    'ksef-fa-3-walidacja-xml-schemat-2026-lista-kontrolna',
+    'algorytm-walidacji-nip-modulo-11-wagi-ksef',
+    'najczestsze-bledy-ksef-fa3-podmiot1-podmiot2-p15',
+    'zatca-fatoora-phase-2-xml-ubl-validation-guide-ar',
+    'zatca-qr-code-tlv-base64-decoder-explained-ar',
+    'saudi-vat-number-15-digits-br-ksa-errors-fix-ar',
+    'qualified-invoice-t-number-check-digit-modulo-9-ja',
+    'peppol-pint-jp-digital-invoice-xml-validation-ja',
+    'japan-invoice-8-10-percent-tax-rounding-errors-ja',
+    'nfe-4-00-reforma-tributaria-ibs-cbs-nt-2025-002-guia',
+    'algoritmo-validacao-cnpj-modulo-11-nfe-xml',
+    'erros-rejeicao-sefaz-nfe-ibscbs-2026-como-corrigir',
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
+
+  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt']) {
+    assert.equal(GUIDES.filter((g) => g.lang === lang).length, 3, `expected 3 guides for lang=${lang}`);
+  }
 
   const idx = await get('/guides');
   assert.equal(idx.status, 200);
@@ -98,10 +119,15 @@ test('guides index and all 30 expected guide slugs render with TechArticle JSON-
     const res = await get(`/guides/${g.slug}`);
     assert.equal(res.status, 200, g.slug);
     const html = await res.text();
+    const expectedLang = g.lang || 'en';
+    const expectedDir = g.dir || (expectedLang === 'ar' ? 'rtl' : 'ltr');
+    assert.ok(html.includes(`<html lang="${expectedLang}" dir="${expectedDir}">`), `html lang/dir for ${g.slug}`);
     assert.ok(html.includes(`<h1>`), g.slug);
     assert.ok(html.includes(`href="${g.tool}"`), `tool link ${g.slug}`);
-    const types = ldBlocks(html).map((o) => o['@type']);
-    assert.ok(types.includes('TechArticle'), `TechArticle ${g.slug}`);
+    const blocks = ldBlocks(html);
+    const techArticle = blocks.find((o) => o['@type'] === 'TechArticle');
+    assert.ok(techArticle, `TechArticle ${g.slug}`);
+    assert.equal(techArticle.inLanguage, expectedLang);
   }
 });
 
@@ -169,4 +195,26 @@ test('POST APIs (/api/sql, /api/openapi, /api/einvoice) work through the wrapper
   assert.equal(einv.status, 200);
   assert.equal(einv.headers.get('x-robots-tag'), 'noindex');
   assert.equal((await einv.json()).syntax, 'UNKNOWN');
+
+  const datev = await app.fetch(
+    new Request(`${BASE}/api/datev`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ xml: '<PurchaseOrder><ID>1</ID></PurchaseOrder>' }),
+    })
+  );
+  assert.equal(datev.status, 200);
+  assert.equal(datev.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await datev.json()).format, 'UNKNOWN');
+
+  const globalApi = await app.fetch(
+    new Request(`${BASE}/api/global-einvoice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ country: 'PL', taxId: '5260250274' }),
+    })
+  );
+  assert.equal(globalApi.status, 200);
+  assert.equal(globalApi.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await globalApi.json()).taxIdValid, true);
 });

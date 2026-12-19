@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice } from '../src/engines.js';
+import {
+  calcUsHtsDuty,
+  auditSqlMigration,
+  auditVibeCode,
+  auditOpenApiDiff,
+  validateEuEInvoice,
+  convertEInvoiceToDatevCsv,
+  validateGlobalEInvoice,
+  validatePolishNip,
+  validateJapanTNumber,
+  validateBrazilCnpj,
+  decodeZatcaQrBase64,
+} from '../src/engines.js';
 import worker from '../src/worker.js';
 
 const BASE = 'https://pricegate-tools.workers.dev';
@@ -443,6 +455,183 @@ test('validateEuEInvoice: flags broken math, missing VAT, invalid date, missing 
   assert.throws(() => validateEuEInvoice({ xml: 'not xml at all' }), /XML/i);
 });
 
+const SAMPLE_ZATCA_QR_B64 = 'AR9BbCBSaXlhZGggSW5kdXN0cmlhbCBUcmFkaW5nIENvAg8zMDAxMjM0NTY3MDAwMDMDFDIwMjYtMTItMThUMTQ6MzA6MDBaBAcxMTUwLjAwBQYxNTAuMDAGJ3NoYTI1Njo5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNQcpTUVVQ0lRRDdlY2RzYVNpZ25hdHVyZVBoYXNlMlN0YW1wU2FtcGxlPT0=';
+
+test('convertEInvoiceToDatevCsv: converts UBL 2.1 (19% -> BU 9) and CII ZUGFeRD (7% -> BU 8) to authentic EXTF 700 CSV', () => {
+  const longPartyUbl = VALID_PEPPOL_UBL.replace(
+    'Nordic Buyer AB',
+    'Nordic Industrial Precision Engineering & Global Supply Chain Group AB'
+  );
+  const ublDatev = convertEInvoiceToDatevCsv({ xml: longPartyUbl });
+  assert.equal(ublDatev.valid, true);
+  assert.equal(ublDatev.format, 'UBL_2_1');
+  assert.equal(ublDatev.bookingRow.umsatz, '1190,00');
+  assert.equal(ublDatev.bookingRow.wkz, 'EUR');
+  assert.equal(ublDatev.bookingRow.konto, '8400');
+  assert.equal(ublDatev.bookingRow.gegenkonto, '70000');
+  assert.equal(ublDatev.bookingRow.buSchluessel, '9');
+  assert.equal(ublDatev.bookingRow.belegdatum, '1812');
+  assert.equal(ublDatev.bookingRow.belegfeld1, 'INV-2026-1042');
+  assert.ok(ublDatev.bookingRow.buchungstext.length <= 60);
+  assert.ok(ublDatev.datevExtfCsv.startsWith('EXTF;700;21;"Buchungsstapel";'));
+  const lines = ublDatev.datevExtfCsv.split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^Umsatz \(ohne Soll\/Haben-Kz\);Soll\/Haben-Kennzeichen;WKZ Umsatz;/);
+  assert.match(lines[2], /^1190,00;"S";"EUR";;;;8400;70000;9;1812;"INV-2026-1042";/);
+
+  const cii7Xml = VALID_FACTURX_CII
+    .replace('<ram:TaxTotalAmount currencyID="EUR">100.00</ram:TaxTotalAmount>', '<ram:TaxTotalAmount currencyID="EUR">35.00</ram:TaxTotalAmount>')
+    .replace('<ram:GrandTotalAmount>600.00</ram:GrandTotalAmount>', '<ram:GrandTotalAmount>535.00</ram:GrandTotalAmount>');
+  const ciiDatev = convertEInvoiceToDatevCsv({ xml: cii7Xml, konto: '3400', gegenkonto: '70005' });
+  assert.equal(ciiDatev.valid, true);
+  assert.equal(ciiDatev.format, 'CII_ZUGFERD');
+  assert.equal(ciiDatev.bookingRow.umsatz, '535,00');
+  assert.equal(ciiDatev.bookingRow.buSchluessel, '8');
+  assert.equal(ciiDatev.bookingRow.konto, '3400');
+  assert.equal(ciiDatev.bookingRow.gegenkonto, '70005');
+  assert.equal(ciiDatev.bookingRow.belegdatum, '1812');
+
+  const unknownDatev = convertEInvoiceToDatevCsv({ xml: '<PurchaseOrder><ID>1</ID></PurchaseOrder>' });
+  assert.equal(unknownDatev.valid, false);
+  assert.equal(unknownDatev.format, 'UNKNOWN');
+  assert.equal(unknownDatev.datevExtfCsv, null);
+});
+
+test('Poland KSeF FA(3) & NIP Modulo-11 checksum validation (including remainder 10 edge case)', () => {
+  assert.equal(validatePolishNip('5260250274').valid, true);
+  assert.equal(validatePolishNip('PL 521-301-72-28').valid, true);
+  assert.equal(validatePolishNip('5260250275').valid, false);
+  // 123456789 weighted sum = 230; 230 % 11 === 10 -> strictly invalid!
+  assert.equal(validatePolishNip('1234567890').valid, false);
+  assert.match(validatePolishNip('1234567890').reason, /remainder is 10/);
+
+  const validKsef = `<?xml version="1.0" encoding="UTF-8"?>
+  <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+    <Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza></Naglowek>
+    <Podmiot1><DaneIdentyfikacyjne><NIP>5260250274</NIP><Nazwa>Seller Sp. z o.o.</Nazwa></DaneIdentyfikacyjne></Podmiot1>
+    <Podmiot2><DaneIdentyfikacyjne><NIP>5213017228</NIP><Nazwa>Buyer S.A.</Nazwa></DaneIdentyfikacyjne></Podmiot2>
+    <Fa><KodWaluty>PLN</KodWaluty><P_1>2026-12-18</P_1><P_2>FV/2026/99</P_2><P_13_1>1000.00</P_13_1><P_14_1>230.00</P_14_1><P_15>1230.00</P_15></Fa>
+  </Faktura>`;
+  const ok = validateGlobalEInvoice({ xml: validKsef });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.country, 'PL');
+  assert.equal(ok.format, 'KSEF_FA_3');
+  assert.equal(ok.taxIdValid, true);
+  assert.equal(ok.totals.taxInclusive, 1230);
+
+  const brokenKsef = `<Faktura>
+    <Naglowek><KodFormularza kodSystemowy="FA (2)">FA</KodFormularza></Naglowek>
+    <Podmiot1><DaneIdentyfikacyjne><NIP>1234567890</NIP></DaneIdentyfikacyjne></Podmiot1>
+    <Fa><P_1>18-12-2026</P_1></Fa>
+  </Faktura>`;
+  const bad = validateGlobalEInvoice({ xml: brokenKsef });
+  assert.equal(bad.valid, false);
+  const ids = new Set(bad.findings.map((f) => f.id));
+  assert.ok(ids.has('KSEF_KOD_FORMULARZA_FA3_REQUIRED'));
+  assert.ok(ids.has('KSEF_PODMIOT1_NIP_INVALID'));
+  assert.ok(ids.has('KSEF_PODMIOT2_MISSING'));
+  assert.ok(ids.has('KSEF_P1_DATE_INVALID'));
+  assert.ok(ids.has('KSEF_P2_INVOICE_NUMBER_MISSING'));
+  assert.ok(ids.has('KSEF_P15_GROSS_TOTAL_MISSING'));
+});
+
+test('Saudi Arabia ZATCA Fatoora Phase 2 UBL 2.1 & standalone TLV Base64 QR decoder', () => {
+  const qr = decodeZatcaQrBase64(SAMPLE_ZATCA_QR_B64);
+  assert.equal(qr.valid, true);
+  assert.equal(qr.sellerName, 'Al Riyadh Industrial Trading Co');
+  assert.equal(qr.vatNumber, '300123456700003');
+  assert.equal(qr.vatValid, true);
+  assert.equal(qr.invoiceTotal, 1150);
+  assert.equal(qr.vatTotal, 150);
+  assert.equal(qr.hasPhase2CryptoStamp, true);
+
+  const standalone = validateGlobalEInvoice({ qrBase64: SAMPLE_ZATCA_QR_B64 });
+  assert.equal(standalone.valid, true);
+  assert.equal(standalone.country, 'SA');
+  assert.equal(standalone.format, 'ZATCA_QR_TLV');
+  assert.equal(standalone.qrDecoded.vatNumber, '300123456700003');
+
+  const zatcaUbl = `<?xml version="1.0" encoding="UTF-8"?>
+  <Invoice xmlns:cac="urn:ubl:cac" xmlns:cbc="urn:ubl:cbc">
+    <cbc:ProfileID>reporting:1.0</cbc:ProfileID>
+    <cbc:ID>SME-2026-01</cbc:ID>
+    <cbc:UUID>8e6000cf-1a98-4174-b3e7-b5d5954bc10d</cbc:UUID>
+    <cbc:IssueDate>2026-12-18</cbc:IssueDate>
+    <cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode>
+    <cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>7</cbc:UUID></cac:AdditionalDocumentReference>
+    <cac:AdditionalDocumentReference><cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject>NWZlY2ViNjY=</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>
+    <cac:AdditionalDocumentReference><cbc:ID>QR</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject>${SAMPLE_ZATCA_QR_B64}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>
+    <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID>300123456700003</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+    <cac:TaxTotal><cbc:TaxAmount currencyID="SAR">150.00</cbc:TaxAmount></cac:TaxTotal>
+    <cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount currencyID="SAR">1000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="SAR">1150.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal>
+  </Invoice>`;
+  const ublRes = validateGlobalEInvoice({ xml: zatcaUbl });
+  assert.equal(ublRes.valid, true);
+  assert.equal(ublRes.country, 'SA');
+  assert.equal(ublRes.format, 'ZATCA_FATOORA_PHASE2');
+  assert.equal(ublRes.taxIdValid, true);
+  assert.equal(ublRes.qrDecoded.sellerName, 'Al Riyadh Industrial Trading Co');
+});
+
+test('Japan Qualified Invoice (適格請求書 / PINT-JP) & NTA Corporate T-Number Modulo-9 validation', () => {
+  assert.equal(validateJapanTNumber('T7000012050002').valid, true); // National Tax Agency
+  assert.equal(validateJapanTNumber('T1180301018771').valid, true); // Toyota Motor Corp
+  assert.equal(validateJapanTNumber('T8700110005901').valid, true); // NTA official spec example
+  assert.equal(validateJapanTNumber('T2180301018771').valid, false);
+  assert.equal(validateJapanTNumber('T0000012050002').valid, false); // leading check digit cannot be 0
+
+  const jpXml = `<Invoice xmlns:cac="urn:ubl:cac" xmlns:cbc="urn:ubl:cbc">
+    <cbc:CustomizationID>urn:peppol:pint:billing-1@jp-1</cbc:CustomizationID>
+    <cbc:ID>JP-2026-01</cbc:ID>
+    <cbc:IssueDate>2026-12-18</cbc:IssueDate>
+    <cbc:DocumentCurrencyCode>JPY</cbc:DocumentCurrencyCode>
+    <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID>T7000012050002</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+    <cac:TaxTotal>
+      <cbc:TaxAmount currencyID="JPY">10800</cbc:TaxAmount>
+      <cac:TaxSubtotal><cbc:TaxableAmount>100000</cbc:TaxableAmount><cbc:TaxAmount>10000</cbc:TaxAmount><cac:TaxCategory><cbc:Percent>10</cbc:Percent></cac:TaxCategory></cac:TaxSubtotal>
+      <cac:TaxSubtotal><cbc:TaxableAmount>10000</cbc:TaxableAmount><cbc:TaxAmount>800</cbc:TaxAmount><cac:TaxCategory><cbc:Percent>8</cbc:Percent></cac:TaxCategory></cac:TaxSubtotal>
+    </cac:TaxTotal>
+    <cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>110000</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>120800</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal>
+  </Invoice>`;
+  const ok = validateGlobalEInvoice({ xml: jpXml });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.country, 'JP');
+  assert.equal(ok.taxIdValid, true);
+  assert.equal(ok.taxBreakdown.length, 2);
+});
+
+test('Brazil NF-e 4.00 Reforma Tributária (NT 2025.002 IBS/CBS) & 2-digit Modulo-11 CNPJ validation', () => {
+  assert.equal(validateBrazilCnpj('11.222.333/0001-81').valid, true);
+  assert.equal(validateBrazilCnpj('00.000.000/0001-91').valid, true);
+  assert.equal(validateBrazilCnpj('11222333000182').valid, false);
+  assert.equal(validateBrazilCnpj('11111111111111').valid, false);
+
+  const validNfe = `<nfeProc versao="4.00"><NFe><infNFe versao="4.00">
+    <ide><nNF>1042</nNF><dhEmi>2026-12-18T14:30:00-03:00</dhEmi></ide>
+    <emit><CNPJ>11222333000181</CNPJ><xNome>Emitente Ltda</xNome></emit>
+    <dest><CNPJ>00000000000191</CNPJ><xNome>Destinatario SA</xNome></dest>
+    <det nItem="1"><imposto><IBSCBS><gIBSCBS><vCBS>9.00</vCBS><vIBS>1.00</vIBS></gIBSCBS></IBSCBS></imposto></det>
+    <total><ICMSTot><vProd>1000.00</vProd><vNF>1000.00</vNF></ICMSTot><IBSCBSTot><vCBS>9.00</vCBS><vIBS>1.00</vIBS></IBSCBSTot></total>
+  </infNFe></NFe></nfeProc>`;
+  const ok = validateGlobalEInvoice({ xml: validNfe });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.country, 'BR');
+  assert.equal(ok.taxIdValid, true);
+  assert.equal(ok.taxBreakdown.ibsCbsReady, true);
+  assert.equal(ok.totals.taxAmount, 10);
+
+  const legacyNfe = validNfe.replace(/<IBSCBS>[\s\S]*?<\/IBSCBS>/, '').replace(/<IBSCBSTot>[\s\S]*?<\/IBSCBSTot>/, '').replace('11222333000181', '11222333000182');
+  const bad = validateGlobalEInvoice({ xml: legacyNfe });
+  assert.equal(bad.valid, false);
+  assert.ok(bad.findings.some((f) => f.id === 'BR_EMIT_CNPJ_INVALID'));
+  assert.ok(bad.findings.some((f) => f.id === 'BR_NT_2025_002_IBSCBS_MISSING'));
+
+  // Fallback to EU EN 16931 for standard Peppol UBL
+  const euFallback = validateGlobalEInvoice({ xml: VALID_PEPPOL_UBL });
+  assert.equal(euFallback.valid, true);
+  assert.equal(euFallback.country, 'EU');
+});
+
 // ---------------------------------------------------------------------------
 // 2. Cloudflare Worker Route Integration Tests
 // ---------------------------------------------------------------------------
@@ -453,6 +642,8 @@ test('Worker HTML routes: /, /hts, /sql, /vibe, /openapi, /einvoice return 200 S
     ['/', 'leijiexura.gumroad.com/l/'],
     ['/', 'href="/openapi"'],
     ['/', 'href="/einvoice"'],
+    ['/', 'href="/datev"'],
+    ['/', 'href="/global-einvoice"'],
     ['/hts', 'US HTS Tariff'],
     ['/hts', 'Copy Shareable Link'],
     ['/hts', 'Copy Markdown Table'],
@@ -467,6 +658,13 @@ test('Worker HTML routes: /, /hts, /sql, /vibe, /openapi, /einvoice return 200 S
     ['/einvoice', 'Valid Peppol UBL Preset'],
     ['/einvoice', 'Valid Factur-X CII Preset'],
     ['/einvoice', 'Copy PR Markdown Badge &amp; Report'],
+    ['/datev', 'Download DATEV EXTF .csv'],
+    ['/datev', 'Copy CSV'],
+    ['/datev', 'Sample: German XRechnung 19%'],
+    ['/global-einvoice', 'Poland KSeF FA(3)'],
+    ['/global-einvoice', 'Saudi ZATCA Phase 2 + TLV QR'],
+    ['/global-einvoice', 'Japan PINT-JP T-Number'],
+    ['/global-einvoice', 'Brazil NF-e IBS/CBS'],
   ]) {
     const res = await worker.fetch(new Request(`${BASE}${path}`));
     assert.equal(res.status, 200, `Expected 200 for ${path}`);
@@ -496,6 +694,8 @@ test('Worker GET /api/health and /openapi.json and OPTIONS CORS', async () => {
   assert.ok(spec.paths['/api/vibe']);
   assert.ok(spec.paths['/api/openapi']);
   assert.ok(spec.paths['/api/einvoice']);
+  assert.ok(spec.paths['/api/datev']);
+  assert.ok(spec.paths['/api/global-einvoice']);
   assert.ok(spec.paths['/api/health']);
 
   const optRes = await worker.fetch(new Request(`${BASE}/api/hts`, { method: 'OPTIONS' }));
@@ -565,6 +765,31 @@ test('Worker POST /api/hts, /api/sql, /api/vibe return deterministic JSON', asyn
   const einvJson = await einvRes.json();
   assert.equal(einvJson.valid, true);
   assert.equal(einvJson.syntax, 'UBL_2_1');
+
+  const datevRes = await worker.fetch(
+    new Request(`${BASE}/api/datev`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ xml: VALID_PEPPOL_UBL, konto: '8400', gegenkonto: '10000' }),
+    })
+  );
+  assert.equal(datevRes.status, 200);
+  const datevJson = await datevRes.json();
+  assert.equal(datevJson.valid, true);
+  assert.ok(datevJson.datevExtfCsv.includes('EXTF;700;21;"Buchungsstapel"'));
+
+  const globalRes = await worker.fetch(
+    new Request(`${BASE}/api/global-einvoice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ country: 'SA', qrBase64: SAMPLE_ZATCA_QR_B64 }),
+    })
+  );
+  assert.equal(globalRes.status, 200);
+  const globalJson = await globalRes.json();
+  assert.equal(globalJson.valid, true);
+  assert.equal(globalJson.country, 'SA');
+  assert.equal(globalJson.qrDecoded.vatNumber, '300123456700003');
 });
 
 test('Worker error handling: 400 invalid JSON, 405 wrong method, 404 unknown route', async () => {
@@ -587,6 +812,18 @@ test('Worker error handling: 400 invalid JSON, 405 wrong method, 404 unknown rou
     })
   );
   assert.equal(badEinvBody.status, 400);
+
+  const wrongDatevMethod = await worker.fetch(new Request(`${BASE}/api/datev`, { method: 'GET' }));
+  assert.equal(wrongDatevMethod.status, 405);
+
+  const badGlobalBody = await worker.fetch(
+    new Request(`${BASE}/api/global-einvoice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  );
+  assert.equal(badGlobalBody.status, 400);
 
   const notFound = await worker.fetch(new Request(`${BASE}/does-not-exist`));
   assert.equal(notFound.status, 404);
