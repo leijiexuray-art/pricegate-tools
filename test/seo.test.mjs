@@ -19,10 +19,10 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 60 indexed URLs (home, 7 tools, guides index and 51 guides)', async () => {
+test('sitemap.xml lists all 66 indexed URLs (home, 7 tools, guides index and 57 guides)', async () => {
   assert.equal(SITE.lastmod, '2026-12-20');
-  assert.equal(GUIDES.length, 51);
-  assert.equal(allUrls().length, 60);
+  assert.equal(GUIDES.length, 57);
+  assert.equal(allUrls().length, 66);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
@@ -31,7 +31,7 @@ test('sitemap.xml lists all 60 indexed URLs (home, 7 tools, guides index and 51 
   for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 60);
+  assert.equal((xml.match(/<url>/g) || []).length, 66);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
@@ -56,7 +56,7 @@ test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ
   }
 });
 
-test('guides index and all 51 expected guide slugs (including 21 native DE/PL/AR/JA/PT/FR/KO guides) render with localized <html lang dir> and TechArticle JSON-LD', async () => {
+test('guides index and all 57 expected guide slugs (including 27 native DE/PL/AR/JA/PT/FR/KO/IT/ES guides) render with localized <html lang dir> and TechArticle JSON-LD', async () => {
   const expectedSlugs = [
     'section-301-tariff-calculator-china-imports',
     'mpf-hmf-customs-fees-explained',
@@ -109,10 +109,16 @@ test('guides index and all 51 expected guide slugs (including 21 native DE/PL/AR
     'korean-business-registration-number-checksum-etax-xml',
     'claude-code-free-remote-mcp-server-korea-devsecops',
     'us-hts-tariff-301-232-calculator-korea-export',
+    'fatturapa-sdi-errori-00311-00400-validatore-xml-gratuito',
+    'algoritmo-partita-iva-codice-fiscale-checksum-javascript',
+    'claude-code-mcp-gratuito-postgresql-supabase-rls-italiano',
+    'verifactu-2026-validador-xml-huella-sha256-gratis',
+    'algoritmo-validacion-nif-nie-cif-modulo-23-javascript',
+    'auditoria-seguridad-supabase-rls-claude-code-mcp-gratis',
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
 
-  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt', 'fr', 'ko']) {
+  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt', 'fr', 'ko', 'it', 'es']) {
     assert.equal(GUIDES.filter((g) => g.lang === lang).length, 3, `expected 3 guides for lang=${lang}`);
   }
 

@@ -13,6 +13,8 @@ import {
   validateBrazilCnpj,
   validateFrenchSirenSiret,
   validateKoreanBrn,
+  validateItalianTaxId,
+  validateSpanishTaxId,
   decodeZatcaQrBase64,
 } from '../src/engines.js';
 import worker from '../src/worker.js';
@@ -880,4 +882,31 @@ test('France Factur-X 2026 (BT-47 Buyer SIREN, SIRET, La Poste 356000000, FR TVA
   assert.equal(validateBrazilCnpj('12.ABC.345/01DE-99').valid, false);
   assert.equal(validateGlobalEInvoice({ taxId: '12ABC34501DE35' }).country, 'BR');
   assert.equal(validateGlobalEInvoice({ taxId: '12ABC34501DE35' }).valid, true);
+});
+
+test('Italy FatturaPA (Partita IVA, Codice Fiscale, SDI errors) and Spain VeriFactu (NIF/NIE/CIF, Huella)', () => {
+  assert.equal(validateItalianTaxId('IT00743110157').valid, true);
+  assert.equal(validateItalianTaxId('00743110158').valid, false);
+  assert.equal(validateItalianTaxId('RSSMRA85T10A562S').valid, true);
+  assert.equal(validateItalianTaxId('RSSMRA85T10A562X').valid, false);
+  assert.equal(validateSpanishTaxId('12345678Z').valid, true);
+  assert.equal(validateSpanishTaxId('12345678A').valid, false);
+  assert.equal(validateSpanishTaxId('X1234567L').valid, true);
+  assert.equal(validateSpanishTaxId('B12345674').valid, true);
+  assert.equal(validateGlobalEInvoice({ taxId: '00743110157' }).country, 'IT');
+  assert.equal(validateGlobalEInvoice({ country: 'ES', taxId: '12345678Z' }).valid, true);
+
+  const itXml = `<p:FatturaElettronica versione="FPR12"><FatturaElettronicaHeader><DatiTrasmissione><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>ABC</CodiceDestinatario></DatiTrasmissione><CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>00743110157</IdCodice></IdFiscaleIVA></DatiAnagrafici></CedentePrestatore><CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>12345678903</IdCodice></IdFiscaleIVA></DatiAnagrafici></CessionarioCommittente></FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><Divisa>EUR</Divisa><Data>2026-12-20</Data><Numero>1</Numero></DatiGeneraliDocumento></DatiGenerali><DatiBeniServizi><DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo></DatiBeniServizi></FatturaElettronicaBody></p:FatturaElettronica>`;
+  const it = validateGlobalEInvoice({ xml: itXml });
+  assert.equal(it.country, 'IT');
+  assert.equal(it.valid, false);
+  assert.ok(it.findings.some((f) => f.id === 'IT_SDI_00311_CODICE_DESTINATARIO_INVALID'));
+  assert.ok(it.findings.some((f) => f.id === 'IT_SDI_00400_NATURA_MISSING'));
+
+  const esXml = `<RegistroAlta><IDFactura><IDEmisorFactura>B12345674</IDEmisorFactura><NumSerieFactura>VF-1</NumSerieFactura><FechaExpedicionFactura>2026-12-20</FechaExpedicionFactura></IDFactura><TipoFactura>F1</TipoFactura><CuotaTotal>21.00</CuotaTotal><ImporteTotal>121.00</ImporteTotal><Huella>abc</Huella></RegistroAlta>`;
+  const es = validateGlobalEInvoice({ xml: esXml });
+  assert.equal(es.country, 'ES');
+  assert.equal(es.valid, false);
+  assert.ok(es.findings.some((f) => f.id === 'ES_VERIFACTU_DATE_FORMAT_DDMMYYYY'));
+  assert.ok(es.findings.some((f) => f.id === 'ES_VERIFACTU_HUELLA_SHA256_INVALID'));
 });
