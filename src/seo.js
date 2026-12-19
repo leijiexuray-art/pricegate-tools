@@ -18,13 +18,13 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // ---------------------------------------------------------------------------
 export const TOOL_PAGES = {
   '/': {
-    title: 'PriceGate Edge Tools — Free US HTS Tariff, EU E-Invoice, OpenAPI Diff, PG Lock & Supabase Scanners',
-    description: 'Free online tools and JSON APIs: US HTS duty stack calculator, EU EN 16931 Factur-X/Peppol XML validator, OpenAPI breaking diff checker, PostgreSQL migration lock auditor, and Supabase RLS scanner.',
+    title: 'PriceGate Edge Tools — Free US HTS Tariff, DATEV CSV, Global E-Invoice, OpenAPI Diff, PG Lock & Supabase Scanners',
+    description: 'Free online tools and JSON APIs: US HTS duty stack calculator, ZUGFeRD/XRechnung to DATEV CSV converter, Global KSeF/ZATCA/Japan/Brazil e-invoice validator, EU EN 16931 validator, OpenAPI breaking diff checker, PostgreSQL lock auditor, and Supabase RLS scanner.',
     appName: null,
     faqs: [
-      ['Are these tools free?', 'Yes. All 5 web tools and their JSON API endpoints are free to use on Cloudflare Workers with no signup required.'],
-      ['Do you store the data I paste?', 'No. Inputs (SQL, code, OpenAPI specs, e-invoice XML) are processed in memory for the single request and are never stored or logged.'],
-      ['Can I call the tools from code or CI?', 'Yes. Every tool exposes a CORS-enabled POST endpoint (/api/hts, /api/sql, /api/vibe, /api/openapi, /api/einvoice) documented in the OpenAPI 3.1 spec at /openapi.json.'],
+      ['Are these tools free?', 'Yes. All 7 web tools, their JSON API endpoints, and the Remote MCP server (/mcp) are free to use on Cloudflare Workers with no signup required.'],
+      ['Do you store the data I paste?', 'No. Inputs (SQL, code, OpenAPI specs, e-invoice XML, ZATCA QR codes) are processed in memory for the single request and are never stored or logged.'],
+      ['Can I call the tools from code, CI, or Claude Code / Cursor?', 'Yes. Every tool exposes a CORS-enabled POST endpoint (/api/hts, /api/datev, /api/global-einvoice, /api/einvoice, /api/sql, /api/openapi, /api/vibe) documented in /openapi.json and a zero-auth Streamable HTTP MCP server at /mcp.'],
     ],
   },
   '/hts': {
@@ -85,6 +85,30 @@ export const TOOL_PAGES = {
       ['What is rule BR-CO-15 in EN 16931?', 'BR-CO-15 requires that the Invoice total amount with VAT (BT-112, TaxInclusiveAmount / GrandTotalAmount) equals the Invoice total amount without VAT (BT-109) plus the Invoice total VAT amount (BT-110). Even a few cents of rounding drift causes Peppol and tax portal rejection.'],
       ['Why do Factur-X CII dates fail validation?', 'UN/CEFACT CII requires issue dates inside <udt:DateTimeString format="102"> formatted as 8 digits (YYYYMMDD), whereas UBL 2.1 requires <cbc:IssueDate> formatted with hyphens (YYYY-MM-DD). Mixing the two formats is a top rejection error.'],
       ['Is my invoice XML stored on your server?', 'No. Validation executes deterministically in memory on a Cloudflare Worker in under 2ms with zero database, logging, or data retention.'],
+    ],
+  },
+  '/datev': {
+    title: 'Free ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV Converter (EXTF 700 · DSGVO Zero-Storage)',
+    description: 'Convert German XRechnung (UBL 2.1) and ZUGFeRD 2.x / Factur-X (UN/CEFACT CII) XML e-invoices into authentic semicolon-delimited DATEV EXTF 700 Buchungsstapel CSV with BU-Schlüssel 8/9 and SKR03/SKR04 accounts.',
+    appName: 'ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV Converter',
+    category: 'FinanceApplication',
+    faqs: [
+      ['Which e-invoice XML formats can be converted to DATEV CSV?', 'Both German EN 16931 syntaxes are supported: XRechnung / Peppol BIS 3.0 UBL 2.1 (<Invoice> and <CreditNote>) and ZUGFeRD 2.x / Factur-X UN/CEFACT CII (<rsm:CrossIndustryInvoice>).'],
+      ['How are DATEV BU-Schlüssel tax keys mapped?', 'Standard German 19% VAT maps automatically to DATEV BU-Schlüssel 9, reduced 7% VAT maps to BU-Schlüssel 8, and 0% tax-exempt items map to 0, alongside configurable SKR03 (8400/3400) or SKR04 (4400) accounts.'],
+      ['Does the CSV include the official EXTF 700 Buchungsstapel header?', 'Yes. The converter outputs the semicolon-delimited EXTF;700;21;"Buchungsstapel" metadata header row, official DATEV column header row, and formatted booking row with German comma decimals (e.g. 1190,00) and DDMM Belegdatum.'],
+      ['Is conversion DSGVO / GDPR compliant?', 'Yes. Processing runs statelessly in memory in under 2ms with zero database, zero logging, and zero retention of invoice data.'],
+    ],
+  },
+  '/global-einvoice': {
+    title: 'Free Global 2026–2027 E-Invoice & Tax Checksum Validator — KSeF FA(3), ZATCA QR, Japan T-Number, Brazil NF-e',
+    description: 'Validate mandatory 2026–2027 global e-invoices and national tax ID checksums online: Poland KSeF FA(3) & NIP Modulo-11, Saudi ZATCA Fatoora Phase 2 & TLV Base64 QR decoder, Japan Qualified Invoice T-Number Modulo-9, and Brazil NF-e 4.00 IBS/CBS & CNPJ.',
+    appName: 'Global E-Invoice & Tax Checksum Validator',
+    category: 'FinanceApplication',
+    faqs: [
+      ['How is the Polish NIP checksum validated for KSeF FA(3)?', 'The validator checks 10-digit Polish NIP numbers using official Modulo-11 weights [6, 5, 7, 2, 3, 4, 5, 6, 7] (where remainder 10 is strictly invalid) alongside mandatory KSeF FA(3) elements KodFormularza, P_1, P_2, Podmiot1, Podmiot2, and P_15.'],
+      ['Can I decode a standalone Saudi ZATCA Fatoora Base64 QR code?', 'Yes. Paste either a full ZATCA Phase 2 UBL 2.1 XML invoice or a standalone Base64 QR string to decode Tag-Length-Value (TLV) tags 1–5 (Seller, 15-digit 3...3 VAT TRN, Timestamp, Invoice Total, VAT Total) and detect Phase 2 ECDSA stamp tags 6–9.'],
+      ['How does Japan Qualified Invoice (適格請求書) T-Number validation work?', 'It verifies the T + 13-digit registration number against Japan National Tax Agency Corporate Number Modulo-9 check-digit rules (9 - (weightedSum mod 9)) and audits 8% reduced vs 10% standard consumption tax subtotals.'],
+      ['What does the Brazil NF-e 4.00 Reforma Tributária check cover?', 'It validates 14-digit Brazilian issuer/recipient CNPJs using exact 2-digit Modulo-11 checksums and checks Nota Técnica 2025.002 <IBSCBS> / <IBSCBSTot> tags (CBS and IBS) required for Brazil’s 2026–2027 tax reform transition.'],
     ],
   },
 };
@@ -440,6 +464,195 @@ export const GUIDES = [
       ['Compute SemVer impact deterministically in CI', '<p>Paste your previous release and release-candidate specs into the <a href="/openapi">free OpenAPI Breaking Diff Auditor</a> (zero breaking findings = safe for <code>MINOR/PATCH</code>), or enforce automated PR checks with <a href="https://github.com/leijiexuray-art/openapi-breaking-diff-gate-action">OpenAPI Breaking Diff Gate</a>.</p>'],
     ],
   },
+  // --- German (lang: 'de') — 3 Guides ---
+  {
+    slug: 'zugferd-xrechnung-datev-buchungsstapel-csv-konvertieren',
+    lang: 'de',
+    title: 'ZUGFeRD & XRechnung XML in DATEV Buchungsstapel CSV konvertieren (EXTF 700 Anleitung)',
+    description: 'Schritt-für-Schritt-Anleitung für Steuerberater und Entwickler: XRechnung (UBL 2.1) und ZUGFeRD 2.x (CII) E-Rechnungen DSGVO-konform in DATEV EXTF 700 Buchungsstapel CSV umwandeln.',
+    tool: '/datev',
+    sections: [
+      ['Warum XML-E-Rechnungen für DATEV aufbereitet werden müssen', '<p>Mit der deutschen B2B-E-Rechnungspflicht (EN 16931) empfangen Unternehmen Eingangsrechnungen als reine XML-Dateien (<strong>XRechnung</strong> in UBL 2.1 oder UN/CEFACT CII) oder als hybride PDF/A-3-Dokumente (<strong>ZUGFeRD 2.x / Factur-X</strong>). Für den direkten Import in DATEV Rechnungswesen wird ein semikolongetrennter <code>EXTF;700;21;"Buchungsstapel"</code>-Datensatz benötigt.</p>'],
+      ['Feld-Mapping von EN 16931 XML auf DATEV EXTF 700', '<ul><li><strong>Umsatz (ohne Soll/Haben-Kz)</strong> &mdash; Bruttobetrag (<code>BT-112</code>: <code>TaxInclusiveAmount</code> bzw. <code>GrandTotalAmount</code>) mit deutschem Dezimalkomma (z.&nbsp;B. <code>1190,00</code>).</li><li><strong>Belegdatum (DDMM)</strong> &mdash; Ausstellungsdatum (<code>BT-2</code>) vierstellig als Tag und Monat ohne Trennzeichen (z.&nbsp;B. <code>2026-12-18</code> &rarr; <code>1812</code>).</li><li><strong>Belegfeld 1</strong> &mdash; Rechnungsnummer (<code>BT-1</code>, max. 36 Zeichen ohne Semikolon/Anführungszeichen).</li><li><strong>BU-Schlüssel</strong> &mdash; Automatische Zuordnung des Umsatzsteuersatzes: <code>19% &rarr; 9</code>, <code>7% &rarr; 8</code>, <code>0% &rarr; 0</code>.</li><li><strong>Buchungstext</strong> &mdash; Lieferanten- und Käufername sauber gekürzt auf maximal 60 Zeichen.</li></ul>'],
+      ['Beispiel einer gültigen DATEV EXTF-Header- und Buchungszeile', '<pre>EXTF;700;21;"Buchungsstapel";13;20261218120000000;;"PG";"";"";1001;10001;20260101;4;20261218;20261218;"PriceGate E-Rechnung";"";1;0;0;"EUR";;"";;;"";;;"";""\nUmsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext\n1190,00;"S";"EUR";;;;8400;70000;9;1812;"XR-2026-4410";"";;"Mittelstand Cloud Systems GmbH - Rhein-Ruhr Maschinenbau AG"</pre>'],
+      ['Kostenlos im Browser oder per REST API / MCP konvertieren', '<p>Testen Sie Ihre XML-Rechnung sofort im <a href="/datev">kostenlosen ZUGFeRD &amp; XRechnung zu DATEV CSV Konverter</a> (Zero-Storage, keine Speicherung) oder automatisieren Sie den Export per <code>POST /api/datev</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'datev-bu-schluessel-9-8-skr03-skr04-e-rechnung-automatisierung',
+    lang: 'de',
+    title: 'DATEV BU-Schlüssel 8 & 9 bei E-Rechnungen: SKR03 / SKR04 Kontierung für XRechnung & ZUGFeRD',
+    description: 'Technische Übersicht zu DATEV Steuerschlüsseln (BU 9 für 19%, BU 8 für 7%), Standardkontenrahmen SKR03 (8400/3400) vs. SKR04 (4400/5400) und fehlerfreiem CSV-Import.',
+    tool: '/datev',
+    sections: [
+      ['Automatische Steuerschlüssel-Logik (BU-Schlüssel)', '<p>Wenn in DATEV auf ein nicht-automatisches Sachkonto gebucht wird, steuert der <strong>BU-Schlüssel</strong> die Vorsteuer- bzw. Umsatzsteuerberechnung:</p><ul><li><code>BU-Schlüssel 9</code>: Regelsteuersatz <strong>19 %</strong> (Vorsteuer / Umsatzsteuer).</li><li><code>BU-Schlüssel 8</code>: Ermäßigter Steuersatz <strong>7 %</strong> (z.&nbsp;B. Bücher, Lebensmittel, Druckerzeugnisse).</li><li><code>BU-Schlüssel 0</code> (oder leer bei steuerfreien Umsätzen): <strong>0 %</strong>.</li></ul>'],
+      ['SKR03 vs. SKR04 Standardkonten richtig wählen', '<pre>SKR03 Erlöse 19% USt:       Konto 8400 | Gegenkonto Debitor  (z. B. 10000)\nSKR03 Wareneingang 19% VSt: Konto 3400 | Gegenkonto Kreditor (z. B. 70000)\nSKR04 Erlöse 19% USt:       Konto 4400 | Gegenkonto Debitor  (z. B. 10000)</pre><p>Hinweis: Bei DATEV-Automatikkonten (wie <code>8400</code> im Standard-SKR03) sollte in Ihrem Kanzlei-Importprofil abgestimmt sein, ob Automatikkonten ohne oder mit explizitem BU-Schlüssel eingelesen werden.</p>'],
+      ['Typische Formatfehler beim DATEV CSV-Import vermeiden', '<p>Häufige Fehlerquellen beim Eigenbau-Export sind englische Dezimalpunkte (<code>1190.00</code> statt <code>1190,00</code>), ISO-Daten mit Bindestrichen im Feld <code>Belegdatum</code> (erlaubt ist nur <code>DDMM</code>) sowie nicht maskierte Semikolons im <code>Buchungstext</code>. Unser <a href="/datev">DATEV EXTF CSV Konverter</a> bereinigt alle Felder deterministisch in unter 2 Millisekunden.</p>'],
+    ],
+  },
+  {
+    slug: 'e-rechnungspflicht-2025-2027-xrechnung-zugferd-validierung-dsgvo',
+    lang: 'de',
+    title: 'E-Rechnungspflicht B2B Deutschland (2025–2027): XRechnung & ZUGFeRD XML lokal prüfen & exportieren',
+    description: 'Was Unternehmen zur E-Rechnungspflicht bis 2027 technisch beachten müssen: EN 16931 Empfangspflicht, Übergangsfristen, BR-CO-15 Rundungsprüfung und DSGVO-sichere DATEV-Übergabe.',
+    tool: '/datev',
+    sections: [
+      ['Zeitplan der B2B-E-Rechnungspflicht bis 2027', '<p>Seit dem 1. Januar 2025 müssen alle deutschen B2B-Unternehmen strukturierte E-Rechnungen nach <strong>EN 16931</strong> (XRechnung und ZUGFeRD ab Version 2.0.1 im Profil EN 16931/Extended) empfangen und verarbeiten können. Ende 2026 bzw. 2027 laufen die letzten Papier- und PDF-Übergangsfristen für Ausgangsrechnungen aus.</p>'],
+      ['Vor dem DATEV-Import: EN 16931 Pflichtfelder & BR-CO-15 prüfen', '<p>Fehlerhafte Eingangsrechnungen mit falscher Summenformel (<code>BR-CO-15</code>: Netto + Steuer &ne; Brutto) oder ungültigem CII-Datumsformat (<code>format="102"</code> fehlt) gefährden den Vorsteuerabzug. Prüfen Sie jedes XML vorab automatisiert und erzeugen Sie anschließend den Buchungssatz.</p>'],
+      ['DSGVO-konforme Zero-Storage-Verarbeitung', '<p>Sensible Rechnungsdaten gehören in keine fremde Datenbank. Mit dem <a href="/datev">kostenlosen ZUGFeRD/XRechnung-zu-DATEV-Tool</a> und unseren <a href="https://leijiexura.gumroad.com/l/ptrflj">n8n Automatisierungs-Workflows</a> verarbeiten Sie E-Rechnungen komplett zustandslos im Arbeitsspeicher.</p>'],
+    ],
+  },
+  // --- Polish (lang: 'pl') — 3 Guides ---
+  {
+    slug: 'ksef-fa-3-walidacja-xml-schemat-2026-lista-kontrolna',
+    lang: 'pl',
+    title: 'KSeF FA(3) Walidacja XML (2026): Lista kontrolna obowiązkowych pól Faktura ustrukturyzowana',
+    description: 'Praktyczny przewodnik techniczny po schemacie KSeF FA(3) obowiązującym w 2026 roku: Naglowek, KodFormularza FA (3), Podmiot1, Podmiot2, P_1, P_2 oraz P_15.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Obowiązkowy schemat FA(3) w Krajowym Systemie e-Faktur', '<p>Wdrożenie obowiązkowego KSeF w 2026 roku wymaga generowania faktur ustrukturyzowanych zgodnych ze schematem <strong><code>FA (3)</code></strong> (<code>KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E"</code>). Wysłanie pliku ze starszym nagłówkiem <code>FA (2)</code> skutkuje natychmiastowym odrzuceniem paczki przez bramkę Ministerstwa Finansów.</p>'],
+      ['Kluczowe węzły XML wymagane przed wysyłką do API KSeF', '<pre>&lt;Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"&gt;\n  &lt;Naglowek&gt;\n    &lt;KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E"&gt;FA&lt;/KodFormularza&gt;\n    &lt;WariantFormularza&gt;3&lt;/WariantFormularza&gt;\n  &lt;/Naglowek&gt;\n  &lt;Podmiot1&gt;&lt;DaneIdentyfikacyjne&gt;&lt;NIP&gt;5260250274&lt;/NIP&gt;&lt;Nazwa&gt;...&lt;/Nazwa&gt;&lt;/DaneIdentyfikacyjne&gt;&lt;/Podmiot1&gt;\n  &lt;Podmiot2&gt;...&lt;/Podmiot2&gt;\n  &lt;Fa&gt;&lt;KodWaluty&gt;PLN&lt;/KodWaluty&gt;&lt;P_1&gt;2026-12-18&lt;/P_1&gt;&lt;P_2&gt;FV/2026/01&lt;/P_2&gt;&lt;P_15&gt;1230.00&lt;/P_15&gt;&lt;/Fa&gt;\n&lt;/Faktura&gt;</pre>'],
+      ['Błyskawiczna walidacja pre-flight w CI/CD i przeglądarce', '<p>Przetestuj plik XML przed otwarciem sesji interaktywnej KSeF w darmowym narzędziu <a href="/global-einvoice">Walidator KSeF FA(3) i sumy kontrolnej NIP</a> lub wywołaj <code>POST /api/global-einvoice</code> bezpośrednio z systemu ERP.</p>'],
+    ],
+  },
+  {
+    slug: 'algorytm-walidacji-nip-modulo-11-wagi-ksef',
+    lang: 'pl',
+    title: 'Algorytm walidacji NIP (Modulo 11): Wagi [6,5,7,2,3,4,5,6,7] i najczęstsze błędy w KSeF',
+    description: 'Jak poprawnie zaimplementować sprawdzanie sumy kontrolnej 10-cyfrowego numeru NIP przed wysyłką e-faktury do KSeF oraz dlaczego reszta 10 oznacza błędny NIP.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Dokładny wzór sumy kontrolnej polskiego numeru NIP', '<p>Polski Numer Identyfikacji Podatkowej (<strong>NIP</strong>) składa się z dokładnie 10 cyfr. Pierwsze 3 cyfry to kod urzędu skarbowego, a dziesiąta cyfra to cyfra kontrolna liczona metodą <strong>Modulo 11</strong> z wagami <code>[6, 5, 7, 2, 3, 4, 5, 6, 7]</code>:</p><pre>const wagi = [6, 5, 7, 2, 3, 4, 5, 6, 7];\nconst suma = wagi.reduce((acc, w, i) =&gt; acc + Number(nip[i]) * w, 0);\nconst reszta = suma % 11;\n// UWAGA: jeżeli reszta === 10, numer NIP jest NIEPRAWIDŁOWY!\nconst poprawny = reszta !== 10 &amp;&amp; reszta === Number(nip[9]);</pre>'],
+      ['Pułapka reszty równej 10 oraz prefiksu PL', '<p>Częstym błędem programistycznym jest zamiana reszty <code>10</code> na cyfrę <code>0</code> &mdash; w oficjalnym rejestrze numery dające resztę 10 nigdy nie są nadawane i są zawsze nieważne. Dodatkowo w polu <code>&lt;NIP&gt;</code> schematu KSeF FA(3) nie wolno umieszczać prefiksu <code>PL</code> ani myślników.</p>'],
+      ['Sprawdź NIP sprzedawcy i nabywcy w &lt;2ms', '<p>Wklej fakturę XML lub sam numer NIP do <a href="/global-einvoice">darmowego walidatora KSeF FA(3)</a>, aby wykryć literówki w <code>Podmiot1</code> i <code>Podmiot2</code> przed odrzuceniem faktury.</p>'],
+    ],
+  },
+  {
+    slug: 'najczestsze-bledy-ksef-fa3-podmiot1-podmiot2-p15',
+    lang: 'pl',
+    title: 'Najczęstsze błędy odrzucenia faktury w KSeF FA(3): Podmiot1, Podmiot2, daty ISO i kwota P_15',
+    description: 'Jak uniknąć błędów semantycznych i schematowych podczas integracji z KSeF: format daty P_1, kontrahenci zagraniczni w Podmiot2, waluta ISO 4217 i kwota należności ogółem P_15.',
+    tool: '/global-einvoice',
+    sections: [
+      ['1. Błędny format daty wystawienia P_1 i numeru P_2', '<p>Pole <code>&lt;P_1&gt;</code> w sekcji <code>&lt;Fa&gt;</code> wymaga ścisłego formatu kalendarzowego ISO <code>YYYY-MM-DD</code> (np. <code>2026-12-18</code>). Użycie formatu <code>DD.MM.YYYY</code> lub pozostawienie pustego numeru faktury <code>&lt;P_2&gt;</code> powoduje błąd walidacji XSD.</p>'],
+      ['2. Kontrahent zagraniczny lub B2C w sekcji Podmiot2', '<p>Sekcja <code>&lt;Podmiot2&gt;</code> jest obowiązkowa na każdej fakturze FA(3). Dla polskich firm B2B podajemy poprawny 10-cyfrowy <code>&lt;NIP&gt;</code>; dla kontrahentów z UE stosujemy <code>&lt;KodUE&gt;</code> + <code>&lt;NrVatUE&gt;</code>, a dla osób fizycznych (B2C) znacznik <code>&lt;BrakID&gt;1&lt;/BrakID&gt;</code>.</p>'],
+      ['3. Zautomatyzuj kontrolę w potoku CI lub agencie AI (MCP)', '<p>Podłącz nasz zdalny serwer MCP (<code>https://pricegate-tools.leijiexuray.workers.dev/mcp</code>) lub przetestuj XML ręcznie w <a href="/global-einvoice">walidatorze globalnych e-faktur</a>.</p>'],
+    ],
+  },
+  // --- Arabic (lang: 'ar', dir: 'rtl') — 3 Guides ---
+  {
+    slug: 'zatca-fatoora-phase-2-xml-ubl-validation-guide-ar',
+    lang: 'ar',
+    dir: 'rtl',
+    title: 'دليل التحقق من الفاتورة الإلكترونية زاتكا المرحلة الثانية (ZATCA Fatoora Phase 2 XML)',
+    description: 'دليل تقني شامل للتحقق من ملفات XML للفاتورة الإلكترونية السعودية (مرحلة الربط والتكامل ZATCA Phase 2) وفق معيار UBL 2.1 وقواعد BR-KSA قبل الإرسال إلى منصة فاتورة.',
+    tool: '/global-einvoice',
+    sections: [
+      ['متطلبات مرحلة الربط والتكامل (المرحلة الثانية) لهيئة الزكاة والضريبة والجمارك', '<p>تُلزم هيئة الزكاة والضريبة والجمارك (<strong>ZATCA</strong>) المنشآت الخاضعة لمرحلة الربط والتكامل بإصدار فواتير إلكترونية بصيغة <strong>UBL 2.1 XML</strong> تحتوي على معرّف فريد عالمي (<code>cbc:UUID</code>)، وعدّاد الفواتير (<code>ICV</code>)، وتجزئة الفاتورة السابقة (<code>PIH</code>)، ورمز الاستجابة السريعة المشفّر (<code>QR</code>).</p>'],
+      ['العناصر الإلزامية في ملف XML لتجنب رفض منصة فاتورة', '<pre>&lt;cbc:ProfileID&gt;reporting:1.0&lt;/cbc:ProfileID&gt;\n&lt;cbc:UUID&gt;8e6000cf-1a98-4174-b3e7-b5d5954bc10d&lt;/cbc:UUID&gt;\n&lt;cac:AdditionalDocumentReference&gt;\n  &lt;cbc:ID&gt;ICV&lt;/cbc:ID&gt;&lt;cbc:UUID&gt;42&lt;/cbc:UUID&gt;\n&lt;/cac:AdditionalDocumentReference&gt;</pre><p>يجب أيضاً التحقق من تطابق مجموع المبلغ الخاضع للضريبة مع مبلغ ضريبة القيمة المضافة (15%) وإجمالي الفاتورة بدون فروقات تقريب.</p>'],
+      ['فحص فوري ومجاني بدون تخزين للبيانات', '<p>استخدم <a href="/global-einvoice">أداة فحص الفاتورة الإلكترونية ZATCA وفك تشفير QR</a> للتحقق من ملفات XML في أقل من 2 مللي ثانية، أو اربط نظامك عبر واجهة <code>POST /api/global-einvoice</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'zatca-qr-code-tlv-base64-decoder-explained-ar',
+    lang: 'ar',
+    dir: 'rtl',
+    title: 'شرح فك تشفير باركود الفاتورة الإلكترونية ZATCA QR Code بصيغة TLV Base64',
+    description: 'كيفية قراءة وفك تشفير رمز الاستجابة السريعة QR Code الخاص بفواتير زاتكا (TLV Base64) واستخراج الحقول الإلزامية من Tag 1 إلى Tag 9 للتحقق من صحة الفاتورة الضريبية.',
+    tool: '/global-einvoice',
+    sections: [
+      ['بنية ترميز TLV (Tag-Length-Value) في باركود زاتكا', '<p>لا يحتوي رمز QR في الفاتورة الإلكترونية السعودية على نص عادي، بل يُشفَّر بنظام ثنائي <strong>Tag-Length-Value (TLV)</strong> محوّل إلى سلسلة <strong>Base64</strong>، حيث يتكون كل حقل من بايت لرقم الوسم (Tag)، وبايت لطول البيانات بالبايت (Length)، يليه النص بترميز UTF-8:</p><ul><li><strong>Tag 1</strong>: اسم المورد (Seller Name).</li><li><strong>Tag 2</strong>: رقم التسجيل الضريبي لضريبة القيمة المضافة (15 رقماً يبدأ وينتهي بالرقم 3).</li><li><strong>Tag 3</strong>: التاريخ والوقت بصيغة ISO 8601.</li><li><strong>Tag 4</strong>: إجمالي الفاتورة شاملاً ضريبة القيمة المضافة.</li><li><strong>Tag 5</strong>: إجمالي ضريبة القيمة المضافة.</li><li><strong>Tags 6–9</strong>: بصمة الفاتورة SHA-256 والتوقيع الرقمي ECDSA والمفتاح العام للمرحلة الثانية.</li></ul>'],
+      ['الأخطاء الشائعة عند حساب طول الأسماء العربية (UTF-8 Byte Length)', '<p>الخطأ الأكثر شيوعاً لدى المطورين هو وضع عدد الأحرف العربية بدلاً من <em>عدد البايتات في UTF-8</em> داخل خانة الطول (Length)، مما يؤدي إلى فشل قراءة الباركود في تطبيق زاتكا الرسمي.</p>'],
+      ['جرّب فك تشفير Base64 QR مباشرة في المتصفح', '<p>الصق نص Base64 أو ملف XML الكامل في <a href="/global-einvoice">مفكك تشفير ZATCA QR وفاحص الفواتير</a> لعرض جميع الوسوم فوراً.</p>'],
+    ],
+  },
+  {
+    slug: 'saudi-vat-number-15-digits-br-ksa-errors-fix-ar',
+    lang: 'ar',
+    dir: 'rtl',
+    title: 'الرقم الضريبي السعودي المكون من 15 رقماً وأخطاء قواعد BR-KSA الشائعة وكيفية إصلاحها',
+    description: 'دليل المطورين لإصلاح أخطاء التحقق في قواعد العمل السعودية BR-KSA-40 و BR-KSA-03 و BR-KSA-26 الخاصة بالرقم الضريبي وسلسلة التجزئة PIH.',
+    tool: '/global-einvoice',
+    sections: [
+      ['قاعدة BR-KSA-40: شروط الرقم الضريبي للمورد (15 رقماً)', '<p>تشترط هيئة الزكاة والضريبة والجمارك أن يتكون رقم التسجيل في ضريبة القيمة المضافة (VAT TRN) داخل <code>cac:PartyTaxScheme/cbc:CompanyID</code> من <strong>15 رقماً بالضبط</strong>، يبدأ بالرقم <code>3</code> وينتهي بالرقم <code>3</code> وفق النمط القياسي <code>^3\\d{13}3$</code>.</p>'],
+      ['ربط سلسلة الفواتير عبر التجزئة السابقة PIH وعدّاد ICV', '<p>تتطلب قاعدة <code>BR-KSA-26</code> تضمين تجزئة SHA-256 للفاتورة السابقة داخل عنصر <code>PIH</code>، وتبدأ الفاتورة الأولى بتجزئة التأسيس القياسية (SHA-256 للرقم <code>0</code>)، مع زيادة عدّاد <code>ICV</code> تسلسلياً بدون فجوات.</p>'],
+      ['أتمتة الفحص قبل الإرسال إلى واجهة Fatoora API', '<p>افحص فواتيرك برمجياً عبر خادم MCP المجاني أو من خلال <a href="/global-einvoice">أداة التحقق من الفواتير الإلكترونية العالمية</a> لتفادي رسائل الرفض والتحذيرات.</p>'],
+    ],
+  },
+  // --- Japanese (lang: 'ja') — 3 Guides ---
+  {
+    slug: 'qualified-invoice-t-number-check-digit-modulo-9-ja',
+    lang: 'ja',
+    title: '適格請求書（インボイス制度）T番号・法人番号13桁のチェックデジット計算式（モジュラス9）と検証方法',
+    description: '国税庁の法人番号および適格請求書発行事業者登録番号（T＋13桁）のモジュラス9チェックデジット算出アルゴリズムと、システム実装時の注意点を詳しく解説します。',
+    tool: '/global-einvoice',
+    sections: [
+      ['適格請求書発行事業者登録番号（T番号）の構造', '<p>日本のインボイス制度（適格請求書等保存方式）における登録番号は、半角大文字の<strong><code>T</code></strong>に続く<strong>13桁の数字</strong>（例：<code>T7000012050002</code>）で構成されます。法人事業者の場合、この13桁は国税庁が指定する法人番号（先頭1桁の検査用数字＋12桁の基礎番号）と同一です。</p>'],
+      ['モジュラス9（Modulus 9）チェックデジットの正確な計算式', '<p>先頭1桁のチェックデジットは1〜9のいずれかの数字（<strong>0にはなりません</strong>）であり、残り12桁の基礎番号の右端から奇数桁に<code>1</code>、偶数桁に<code>2</code>を掛けて合計し、9で割った余りから算出します：</p><pre>// base12: Tと先頭検査数字を除いた12桁の文字列\nlet sum = 0;\nfor (let n = 1; n &lt;= 12; n++) {\n  const digit = Number(base12[12 - n]);\n  sum += digit * (n % 2 === 1 ? 1 : 2);\n}\nconst checkDigit = 9 - (sum % 9); // 1〜9</pre>'],
+      ['ブラウザおよびAPIでT番号とデジタルインボイスを即座に検証', '<p><a href="/global-einvoice">グローバル電子インボイス＆T番号検証ツール</a>を使えば、T番号のモジュラス9検証とPeppol PINT-JP XMLの税率チェックを2ミリ秒未満で無料実行できます。</p>'],
+    ],
+  },
+  {
+    slug: 'peppol-pint-jp-digital-invoice-xml-validation-ja',
+    lang: 'ja',
+    title: 'デジタルインボイス（Peppol PINT-JP）XML検証ガイド：適格請求書の必須項目と税率区分チェック',
+    description: '日本標準仕様のデジタルインボイス（Peppol BIS / PINT-JP UBL 2.1）におけるCustomizationID、T番号の配置箇所、8%・10%税率別集計のXML実装チェックリスト。',
+    tool: '/global-einvoice',
+    sections: [
+      ['PINT-JPにおけるUBL 2.1必須ヘッダとT番号の記載位置', '<p>日本のデジタルインボイス標準（<strong>Peppol PINT-JP</strong>）では、<code>&lt;cbc:CustomizationID&gt;urn:peppol:pint:billing-1@jp-1&lt;/cbc:CustomizationID&gt;</code>を宣言し、発行事業者のT番号を<code>AccountingSupplierParty/Party/PartyTaxScheme/CompanyID</code>にハイフンなしで格納します。</p>'],
+      ['軽減税率（8%）と標準税率（10%）のTaxSubtotal分割ルール', '<pre>&lt;cac:TaxSubtotal&gt;\n  &lt;cbc:TaxableAmount currencyID="JPY"&gt;100000&lt;/cbc:TaxableAmount&gt;\n  &lt;cbc:TaxAmount currencyID="JPY"&gt;10000&lt;/cbc:TaxAmount&gt;\n  &lt;cac:TaxCategory&gt;&lt;cbc:ID&gt;S&lt;/cbc:ID&gt;&lt;cbc:Percent&gt;10&lt;/cbc:Percent&gt;&lt;/cac:TaxCategory&gt;\n&lt;/cac:TaxSubtotal&gt;</pre><p>10%対象品目と8%（軽減税率）対象品目が混在する請求書では、税率区分ごとの対価の額（税抜または税込）と消費税額をそれぞれ<code>TaxSubtotal</code>に分けて記載することがインボイス制度の法的要件です。</p>'],
+      ['送信前のプリフライトチェックを自動化', '<p>生成したXMLを<a href="/global-einvoice">無料デジタルインボイス検証プレイグラウンド</a>に貼り付けるか、Claude Code / CursorからリモートMCP（<code>validate_global_einvoice</code>）を呼び出して検証できます。</p>'],
+    ],
+  },
+  {
+    slug: 'japan-invoice-8-10-percent-tax-rounding-errors-ja',
+    lang: 'ja',
+    title: 'インボイス制度の軽減税率（8%）と標準税率（10%）の端数処理ルールとXMLエラー対策',
+    description: '適格請求書で最も多い「明細行ごとの消費税端数処理エラー」の原因と、税率ごとに1回のみ端数処理を行う正しい実装パターンを解説します。',
+    tool: '/global-einvoice',
+    sections: [
+      ['明細行ごとの端数処理合算がNGになる理由', '<p>適格請求書等保存方式では、1枚のインボイスにつき<strong>税率（8%・10%）ごとに1回ずつ</strong>端数処理（切捨て・四捨五入・切上げのいずれか）を行う必要があります。明細行ごとに算出した消費税額を単純合算すると、税率別合計に対する計算値と数円のズレが生じ、PINT-JPおよび受領側ERPでエラーとなります。</p>'],
+      ['正しい端数計算と検算ロジック', '<p>まず同一税率の税抜金額（<code>TaxableAmount</code>）を合算し、その合計に対して<code>8%</code>または<code>10%</code>を乗じて端数処理（±1円以内）を行った値を<code>TaxSubtotal/TaxAmount</code>に設定し、最後に全税率の<code>TaxAmount</code>を合算して<code>TaxTotal/TaxAmount</code>とします。</p>'],
+      ['端数ズレとT番号ミスを一括検出', '<p><a href="/global-einvoice">適格請求書XML・T番号バリデータ</a>で<code>TaxSubtotal</code>の端数整合性を事前チェックし、経理手戻りをゼロにしましょう。</p>'],
+    ],
+  },
+  // --- Brazilian Portuguese (lang: 'pt') — 3 Guides ---
+  {
+    slug: 'nfe-4-00-reforma-tributaria-ibs-cbs-nt-2025-002-guia',
+    lang: 'pt',
+    title: 'NF-e 4.00 e Reforma Tributária (NT 2025.002): Guia Técnico das Tags IBSCBS, CBS e IBS para 2026–2027',
+    description: 'Como preparar o XML da NF-e 4.00 para a Reforma Tributária brasileira (EC 132/2023 e Nota Técnica 2025.002): estrutura dos grupos IBSCBS, vCBS, vIBS e validação pré-SEFAZ.',
+    tool: '/global-einvoice',
+    sections: [
+      ['O que muda no XML da NF-e com a Nota Técnica 2025.002', '<p>A transição da Reforma Tributária do Consumo (EC 132/2023 e LC 214/2025) introduz na <strong>NF-e layout 4.00</strong> os novos tributos sobre valor agregado: a <strong>CBS</strong> (Contribuição sobre Bens e Serviços, federal) e o <strong>IBS</strong> (Imposto sobre Bens e Serviços, estadual e municipal), destacados por item e totalizados no grupo <code>&lt;IBSCBSTot&gt;</code>.</p>'],
+      ['Estrutura XML obrigatória dos grupos IBSCBS e IBSCBSTot', '<pre>&lt;imposto&gt;\n  &lt;IBSCBS&gt;\n    &lt;CST&gt;000&lt;/CST&gt;\n    &lt;gIBSCBS&gt;\n      &lt;vBC&gt;1000.00&lt;/vBC&gt;\n      &lt;vCBS&gt;9.00&lt;/vCBS&gt;\n      &lt;vIBS&gt;1.00&lt;/vIBS&gt;\n    &lt;/gIBSCBS&gt;\n  &lt;/IBSCBS&gt;\n&lt;/imposto&gt;</pre><p>Durante a fase de alíquotas-teste (0,9% CBS e 0,1% IBS) e entrada gradual em vigor em 2026–2027, ERPs que omitirem as novas tags enfrentam rejeições nos ambientes de homologação e produção da SEFAZ.</p>'],
+      ['Valide seu XML NF-e 4.00 em menos de 2ms', '<p>Teste seus arquivos XML com o preset brasileiro no <a href="/global-einvoice">Validador Global de NF-e IBS/CBS e CNPJ</a> ou integre via API REST <code>POST /api/global-einvoice</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'algoritmo-validacao-cnpj-modulo-11-nfe-xml',
+    lang: 'pt',
+    title: 'Algoritmo de Validação de CNPJ (Módulo 11): Cálculo dos Dígitos Verificadores na NF-e',
+    description: 'Implementação exata do cálculo dos dois dígitos verificadores do CNPJ de 14 posições pelo algoritmo Módulo 11 para evitar as Rejeições 207 e 208 na SEFAZ.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Como funcionam os dois pesos do Módulo 11 no CNPJ', '<p>O <strong>CNPJ</strong> possui 14 dígitos: 8 dígitos-base, 4 dígitos de filial (ex.: <code>0001</code>) e 2 dígitos verificadores calculados sequencialmente por <strong>Módulo 11</strong>:</p><pre>const pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];\nconst pesos2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];\n// Se (soma % 11) &lt; 2 =&gt; dígito = 0; caso contrário =&gt; 11 - (soma % 11)</pre>'],
+      ['Evitando Rejeição 207 (CNPJ do emitente) e Rejeição 208 (CNPJ do destinatário)', '<p>Na tag <code>&lt;CNPJ&gt;</code> dentro de <code>&lt;emit&gt;</code> e <code>&lt;dest&gt;</code> da NF-e, o valor deve conter exatamente 14 dígitos sem pontos, barras ou traços, e sequências repetidas como <code>00000000000000</code> são sempre inválidas.</p>'],
+      ['Teste CNPJs e XMLs da NF-e gratuitamente', '<p>Cole o XML completo ou apenas o CNPJ no <a href="/global-einvoice">Validador de NF-e 4.00 e CNPJ</a> para auditar emitente, destinatário e tags IBS/CBS instantaneamente.</p>'],
+    ],
+  },
+  {
+    slug: 'erros-rejeicao-sefaz-nfe-ibscbs-2026-como-corrigir',
+    lang: 'pt',
+    title: 'Principais Rejeições SEFAZ na NF-e 2026 (IBS/CBS, CNPJ e Totais vNF) e Como Validar no CI/CD',
+    description: 'Checklist prático de engenharia para prevenir falhas de schema e regras de negócio na emissão de NF-e 4.00: dhEmi com fuso horário, vNF, CNPJ e grupos da Reforma Tributária.',
+    tool: '/global-einvoice',
+    sections: [
+      ['1. Data de emissão dhEmi sem offset UTC e versão incorreta', '<p>O atributo <code>versao="4.00"</code> em <code>&lt;infNFe&gt;</code> é obrigatório, e o campo <code>&lt;dhEmi&gt;</code> exige formato ISO-8601 completo com fuso horário (por exemplo, <code>2026-12-18T14:30:00-03:00</code>). Datas sem horário ou sem fuso falham na validação de schema.</p>'],
+      ['2. Divergência entre itens det/imposto e totalizadores ICMSTot / IBSCBSTot', '<p>Garanta que <code>&lt;ICMSTot&gt;&lt;vNF&gt;</code> esteja preenchido com duas casas decimais e que os valores de <code>&lt;vCBS&gt;</code> e <code>&lt;vIBS&gt;</code> nos itens batam com o bloco <code>&lt;IBSCBSTot&gt;</code>.</p>'],
+      ['3. Automatize no pipeline CI/CD, n8n ou servidor MCP', '<p>Execute testes automatizados antes de assinar o XML com certificado A1 usando o <a href="/global-einvoice">validador online gratuito</a>, nosso servidor MCP remoto em <code>/mcp</code>, ou o <a href="https://leijiexura.gumroad.com/l/ptrflj">pacote de automação n8n</a>.</p>'],
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -537,10 +750,12 @@ export function injectSeo(html, path) {
 // ---------------------------------------------------------------------------
 // Standalone pages: guides index + guide articles
 // ---------------------------------------------------------------------------
-const GUIDE_CSS = `:root{--bg:#0b0f17;--card:#131a26;--border:#243045;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}a{color:var(--accent)}.wrap{max-width:820px;margin:0 auto;padding:24px 16px 64px}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:24px}header a{text-decoration:none}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:.92rem}h1{font-size:1.8rem;line-height:1.25}p.lead{color:var(--muted)}pre{background:#070b12;border:1px solid var(--border);border-radius:8px;padding:14px;overflow-x:auto;white-space:pre-wrap;font-size:.85rem}code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}.cta{margin:28px 0;padding:16px;border:1px solid var(--accent);border-radius:12px}footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}`;
+const GUIDE_CSS = `:root{--bg:#0b0f17;--card:#131a26;--border:#243045;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}a{color:var(--accent)}.wrap{max-width:820px;margin:0 auto;padding:24px 16px 64px}header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:24px}header a{text-decoration:none}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:.92rem}h1{font-size:1.8rem;line-height:1.25}p.lead{color:var(--muted)}pre{background:#070b12;border:1px solid var(--border);border-radius:8px;padding:14px;overflow-x:auto;white-space:pre-wrap;font-size:.85rem;direction:ltr;text-align:left}code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;direction:ltr;unicode-bidi:embed}.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}.cta{margin:28px 0;padding:16px;border:1px solid var(--accent);border-radius:12px}footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}`;
 
-function guideLayout({ path, title, description, jsonLd, body, ogType }) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${headTags({ path, title, description, jsonLd, ogType })}<style>${GUIDE_CSS}</style></head><body><div class="wrap"><header><a href="/"><strong>${esc(SITE.name)}</strong></a><nav><a href="/hts">US HTS Duty</a><a href="/sql">PG Lock Audit</a><a href="/vibe">Vibe Security</a><a href="/openapi">OpenAPI Diff</a><a href="/einvoice">EU E-Invoice</a><a href="/guides">Guides</a></nav></header>${body}<footer>Free, zero-retention tools on Cloudflare Workers · <a href="/openapi.json">OpenAPI spec</a> · <a href="https://apify.com/pricegate" rel="noopener">Apify Actors</a></footer></div></body></html>`;
+function guideLayout({ path, title, description, jsonLd, body, ogType, lang = 'en', dir }) {
+  const htmlLang = lang || 'en';
+  const htmlDir = dir || (htmlLang === 'ar' ? 'rtl' : 'ltr');
+  return `<!DOCTYPE html><html lang="${esc(htmlLang)}" dir="${esc(htmlDir)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${headTags({ path, title, description, jsonLd, ogType })}<style>${GUIDE_CSS}</style></head><body><div class="wrap"><header><a href="/"><strong>${esc(SITE.name)}</strong></a><nav><a href="/hts">US HTS Duty</a><a href="/sql">PG Lock Audit</a><a href="/vibe">Vibe Security</a><a href="/openapi">OpenAPI Diff</a><a href="/einvoice">EU E-Invoice</a><a href="/datev">DATEV CSV</a><a href="/global-einvoice">Global E-Invoice</a><a href="/guides">Guides</a></nav></header>${body}<footer>Free, zero-retention tools on Cloudflare Workers · <a href="/openapi.json">OpenAPI spec</a> · <a href="https://apify.com/pricegate" rel="noopener">Apify Actors</a></footer></div></body></html>`;
 }
 
 const TOOL_LABEL = {
@@ -549,6 +764,8 @@ const TOOL_LABEL = {
   '/vibe': 'Supabase RLS & Next.js security scanner',
   '/openapi': 'OpenAPI 3.x breaking diff & security auditor',
   '/einvoice': 'EU Factur-X & Peppol EN 16931 XML validator',
+  '/datev': 'ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV converter',
+  '/global-einvoice': 'Global 2026–2027 E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Japan T-Number, Brazil NF-e)',
 };
 
 export function renderGuidesIndex() {
@@ -565,11 +782,14 @@ export function renderGuide(slug) {
   const g = GUIDES.find((x) => x.slug === slug);
   if (!g) return null;
   const path = `/guides/${g.slug}`;
+  const lang = g.lang || 'en';
+  const dir = g.dir || (lang === 'ar' ? 'rtl' : 'ltr');
   const article = {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
     headline: g.title,
     description: g.description,
+    inLanguage: lang,
     url: SITE.origin + path,
     dateModified: SITE.lastmod,
     author: { '@type': 'Organization', name: SITE.name },
@@ -584,6 +804,8 @@ export function renderGuide(slug) {
     description: g.description,
     body,
     ogType: 'article',
+    lang,
+    dir,
     jsonLd: [article, breadcrumbJsonLd([['Home', '/'], ['Guides', '/guides'], [g.title, path]])],
   });
 }
@@ -592,7 +814,7 @@ export function renderGuide(slug) {
 // robots.txt, sitemap.xml, IndexNow key
 // ---------------------------------------------------------------------------
 export function allUrls() {
-  return ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)].map((p) => SITE.origin + p);
+  return ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)].map((p) => SITE.origin + p);
 }
 
 export function renderSitemap() {

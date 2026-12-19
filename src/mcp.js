@@ -1,4 +1,4 @@
-import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice } from './engines.js';
+import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice, convertEInvoiceToDatevCsv, validateGlobalEInvoice } from './engines.js';
 import { SITE, GUIDES } from './seo.js';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -91,6 +91,38 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: 'convert_einvoice_to_datev_csv',
+    description: 'Convert a German XRechnung (UBL 2.1) or ZUGFeRD / Factur-X (UN/CEFACT CII) e-invoice XML into an authentic semicolon-delimited DATEV EXTF 700 Buchungsstapel CSV with German comma decimals, DDMM Belegdatum, 60-char Buchungstext, BU-Schlüssel (19% -> 9, 7% -> 8, 0% -> 0), and SKR03/SKR04 accounts.',
+    annotations: { title: 'ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV Converter', ...READONLY_ANNOTATIONS },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['xml'],
+      properties: {
+        xml: { type: 'string', description: 'German XRechnung UBL 2.1 (<Invoice>) or ZUGFeRD 2.x / Factur-X (<rsm:CrossIndustryInvoice>) XML string.' },
+        konto: { type: 'string', description: 'DATEV Konto (default "8400" SKR03 revenue, "4400" SKR04, or "3400" SKR03 expense).' },
+        gegenkonto: { type: 'string', description: 'DATEV Gegenkonto debtor/creditor account (default "70000").' },
+        beraterNr: { type: 'string', description: 'Optional DATEV Beraternummer (default "1001").' },
+        mandantenNr: { type: 'string', description: 'Optional DATEV Mandantennummer (default "10001").' },
+      },
+    },
+  },
+  {
+    name: 'validate_global_einvoice',
+    description: 'Validate mandatory 2026-2027 global e-invoice XML schemas and national tax ID checksums: Poland KSeF FA(3) & 10-digit NIP Modulo-11, Saudi Arabia ZATCA Fatoora Phase 2 UBL & TLV Base64 QR code decoder, Japan Qualified Invoice (PINT-JP) & 13-digit T-Number Modulo-9, Brazil NF-e 4.00 Reforma Tributária IBS/CBS & 14-digit CNPJ Modulo-11, plus Germany/EU EN 16931.',
+    annotations: { title: 'Global E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Japan T-Number, Brazil NF-e)', ...READONLY_ANNOTATIONS },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>/<NFe>, or EU EN 16931).' },
+        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
+        qrBase64: { type: 'string', description: 'Optional standalone Saudi ZATCA Fatoora TLV Base64 QR payload to decode and verify.' },
+        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, Japan T-Number, Brazil CNPJ, or Saudi 15-digit VAT TRN).' },
+      },
+    },
+  },
 ];
 
 function jsonRes(body, status = 200, extra = {}) {
@@ -120,6 +152,13 @@ function runTool(name, args = {}) {
       return { ...auditOpenApiDiff(args), links: { playground: `${SITE.origin}/openapi`, ciAction: 'https://github.com/leijiexuray-art/openapi-breaking-diff-gate-action', proKit: 'https://leijiexura.gumroad.com/l/czrwen' } };
     case 'validate_eu_einvoice':
       return { ...validateEuEInvoice(args), links: { playground: `${SITE.origin}/einvoice`, apifyActor: 'https://apify.com/pricegate/pricegate-6', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
+    case 'convert_einvoice_to_datev_csv':
+      return { ...convertEInvoiceToDatevCsv(args), links: { playground: `${SITE.origin}/datev`, n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
+    case 'validate_global_einvoice':
+      if (!args.xml && !args.qrBase64 && !args.taxId) {
+        throw new Error('Provide at least one of "xml", "qrBase64", or "taxId".');
+      }
+      return { ...validateGlobalEInvoice(args), links: { playground: `${SITE.origin}/global-einvoice`, apifyActor: 'https://apify.com/pricegate/pricegate-6', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
     default:
       return null;
   }
@@ -140,8 +179,8 @@ function handleRpcMessage(msg) {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Edge Tools MCP', version: '1.2.0' },
-      instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, PostgreSQL migrations, Supabase RLS security, OpenAPI 3.x breaking diffs, and EU EN 16931 e-invoices.',
+      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.1.0' },
+      instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, German ZUGFeRD/XRechnung to DATEV EXTF CSV conversion, Global 2026-2027 e-invoices (Poland KSeF FA(3)/NIP, Saudi ZATCA Phase 2/TLV QR, Japan T-Number, Brazil NF-e IBS/CBS/CNPJ), EU EN 16931 e-invoices, PostgreSQL migrations, OpenAPI 3.x breaking diffs, and Supabase RLS security.',
     });
   }
   if (method === 'ping') return rpcOk(id, {});
@@ -176,7 +215,7 @@ export function renderLlmsTxt() {
   const lines = [
     `# ${SITE.name}`,
     '',
-    `> Deterministic, <2ms Cloudflare Workers web tools, CORS JSON REST APIs, and a Zero-Auth Remote Model Context Protocol (MCP) server (${SITE.origin}/mcp) for US HTS Tariff Stacking (MFN, Section 301, Section 232, MPF, HMF, IEEPA), EU EN 16931 E-Invoice XML Validation (Factur-X, ZUGFeRD, Peppol BIS 3.0, XRechnung), PostgreSQL Zero-Downtime Migration Lock Auditing, OpenAPI 3.x Breaking-Change & Security Diffing, and Supabase RLS / Next.js Security Scanning.`,
+    `> Deterministic, <2ms Cloudflare Workers web tools, CORS JSON REST APIs, and a Zero-Auth Remote Model Context Protocol (MCP) server (${SITE.origin}/mcp) for US HTS Tariff Stacking (MFN, Section 301, Section 232, MPF, HMF, IEEPA), German ZUGFeRD & XRechnung to DATEV EXTF Buchungsstapel CSV Conversion, Global 2026-2027 Mandatory E-Invoice & Tax Checksum Validation (Poland KSeF FA(3) + NIP, Saudi ZATCA Fatoora Phase 2 + TLV QR Decoder, Japan Qualified Invoice PINT-JP + T-Number, Brazil NF-e 4.00 IBS/CBS + CNPJ), EU EN 16931 E-Invoice XML Validation, PostgreSQL Zero-Downtime Migration Lock Auditing, OpenAPI 3.x Breaking-Change & Security Diffing, and Supabase RLS / Next.js Security Scanning.`,
     '',
     '## Remote MCP Server (Streamable HTTP, No Authentication Required)',
     `- Endpoint: ${SITE.origin}/mcp`,
@@ -187,6 +226,8 @@ export function renderLlmsTxt() {
     '',
     '## Interactive Web Tools & Stateless JSON APIs',
     `- [US HTS Tariff & IEEPA Duty Stack Calculator](${SITE.origin}/hts): \`POST ${SITE.origin}/api/hts\``,
+    `- [ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV Converter](${SITE.origin}/datev): \`POST ${SITE.origin}/api/datev\``,
+    `- [Global 2026-2027 E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Japan T-Number, Brazil NF-e)](${SITE.origin}/global-einvoice): \`POST ${SITE.origin}/api/global-einvoice\``,
     `- [EU Factur-X & Peppol EN 16931 XML Validator](${SITE.origin}/einvoice): \`POST ${SITE.origin}/api/einvoice\``,
     `- [PostgreSQL Migration Lock-Risk Checker](${SITE.origin}/sql): \`POST ${SITE.origin}/api/sql\``,
     `- [OpenAPI 3.x Breaking-Change & Security Gate](${SITE.origin}/openapi): \`POST ${SITE.origin}/api/openapi\``,
@@ -222,8 +263,8 @@ export async function handleMcpRoute(request, url) {
     if (method !== 'GET' && method !== 'HEAD') return jsonRes({ error: 'Method Not Allowed' }, 405);
     const card = {
       name: 'pricegate-edge-tools',
-      title: 'PriceGate Edge Tools Remote MCP Server',
-      version: '1.2.0',
+      title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP',
+      version: '1.1.0',
       endpoint: `${SITE.origin}/mcp`,
       transport: 'streamable-http',
       authentication: 'none',

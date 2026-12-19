@@ -1,4 +1,4 @@
-import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice } from './engines.js';
+import { calcUsHtsDuty, auditSqlMigration, auditVibeCode, auditOpenApiDiff, validateEuEInvoice, convertEInvoiceToDatevCsv, validateGlobalEInvoice } from './engines.js';
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -26,6 +26,8 @@ function buildOpenApiSpec(origin) {
       '/api/vibe': { post: { operationId: 'auditVibeCode', summary: 'Scan Vibe-Coded App for Supabase RLS, Webhook, Secret & AI Route Flaws', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['code'], properties: { code: { type: 'string', example: 'ALTER TABLE orders DISABLE ROW LEVEL SECURITY;' }, filename: { type: 'string', example: 'app/api/webhook/route.ts' } } } } } }, responses: { '200': { description: 'Security findings and Cursor Fix Prompt' }, '400': { description: 'Validation error' } } } },
       '/api/openapi': { post: { operationId: 'auditOpenApiDiff', summary: 'Audit Old vs New OpenAPI 3.x Specs for Breaking Contract Changes & API Security Flaws', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['oldSpec', 'newSpec'], properties: { oldSpec: { type: ['object', 'string'], description: 'Baseline OpenAPI 3.x object or JSON string' }, newSpec: { type: ['object', 'string'], description: 'Candidate OpenAPI 3.x object or JSON string' } } } } } }, responses: { '200': { description: 'Breaking diff and API security findings' }, '400': { description: 'Validation error' } } } },
       '/api/einvoice': { post: { operationId: 'validateEuEInvoice', summary: 'Validate EU EN 16931 E-Invoice XML (Peppol BIS 3.0 UBL 2.1 & Factur-X / ZUGFeRD CII)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['xml'], properties: { xml: { type: 'string', description: 'UBL 2.1 Invoice or UN/CEFACT CII CrossIndustryInvoice XML' } } } } } }, responses: { '200': { description: 'EN 16931 validation report and monetary totals' }, '400': { description: 'Validation error' } } } },
+      '/api/datev': { post: { operationId: 'convertEInvoiceToDatevCsv', summary: 'Convert German ZUGFeRD (CII) & XRechnung (UBL 2.1) XML to DATEV EXTF 700 Buchungsstapel CSV', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['xml'], properties: { xml: { type: 'string', description: 'XRechnung UBL 2.1 or ZUGFeRD UN/CEFACT CII XML' }, konto: { type: 'string', example: '8400' }, gegenkonto: { type: 'string', example: '70000' }, beraterNr: { type: 'string', example: '1001' }, mandantenNr: { type: 'string', example: '10001' } } } } } }, responses: { '200': { description: 'DATEV EXTF 700 CSV and extracted bookingRow' }, '400': { description: 'Validation error' } } } },
+      '/api/global-einvoice': { post: { operationId: 'validateGlobalEInvoice', summary: 'Validate Global 2026-2027 E-Invoices & Tax Checksums (Poland KSeF FA(3) + NIP, Saudi ZATCA Phase 2 + TLV QR, Japan Qualified Invoice T-Number, Brazil NF-e IBS/CBS + CNPJ)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { xml: { type: 'string', description: 'KSeF FA(3), ZATCA UBL, Japan PINT-JP, Brazil NF-e 4.00, or EU EN 16931 XML' }, country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'DE', 'EU'] }, qrBase64: { type: 'string', description: 'Optional standalone Saudi ZATCA Base64 TLV QR string' }, taxId: { type: 'string', description: 'Optional standalone Tax ID (Polish NIP, Japan T-Number, Brazil CNPJ, Saudi VAT TRN)' } } } } } }, responses: { '200': { description: 'Global e-invoice & tax checksum report' }, '400': { description: 'Validation error' } } } },
     },
   };
 }
@@ -33,15 +35,15 @@ function buildOpenApiSpec(origin) {
 const BASE_CSS = `:root{--bg:#0b0f17;--card:#131a26;--border:#243045;--text:#e6edf7;--muted:#93a4bd;--accent:#38bdf8;--green:#34d399;--amber:#fbbf24;--red:#f87171;--mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}.wrap{max-width:960px;margin:0 auto;padding:24px 16px 64px}header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:28px}.brand{font-weight:700;font-size:1.05rem;color:var(--text)}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:.92rem}h1{font-size:1.85rem;margin:0 0 8px}h2{font-size:1.2rem;margin:24px 0 10px}p.lead{color:var(--muted);margin:0 0 22px;max-width:720px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}.card h3{margin:0 0 6px;font-size:1.08rem}.card p{margin:0 0 14px;color:var(--muted);font-size:.92rem}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.75rem;font-weight:600;background:#1e293b;color:var(--accent);margin-bottom:8px}.badge.crit{background:rgba(248,113,113,.15);color:var(--red)}.badge.high{background:rgba(251,191,36,.15);color:var(--amber)}.badge.safe{background:rgba(52,211,153,.15);color:var(--green)}label{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 4px}input,select,textarea{width:100%;background:#0b111c;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:.95rem;font-family:inherit}textarea{font-family:var(--mono);font-size:.86rem;min-height:170px;resize:vertical}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}button{background:var(--accent);color:#06121f;border:none;border-radius:8px;padding:10px 16px;font-weight:600;font-size:.92rem;cursor:pointer}button.secondary{background:#1e293b;color:var(--text);border:1px solid var(--border)}pre{background:#070b12;border:1px solid var(--border);border-radius:8px;padding:14px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;white-space:pre-wrap;word-break:break-word}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.92rem}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}th{color:var(--muted);font-weight:600}.cta-bar{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}footer{margin-top:42px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}`;
 
 function layout({ title, description, path, body }) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${description}"><style>${BASE_CSS}</style></head><body><div class="wrap"><header><a class="brand" href="/">PriceGate Edge Tools</a><nav><a href="/hts"${path === '/hts' ? ' style="font-weight:700;color:#fff"' : ''}>US HTS Duty</a><a href="/sql"${path === '/sql' ? ' style="font-weight:700;color:#fff"' : ''}>PG Lock Audit</a><a href="/vibe"${path === '/vibe' ? ' style="font-weight:700;color:#fff"' : ''}>Vibe Security</a><a href="/openapi"${path === '/openapi' ? ' style="font-weight:700;color:#fff"' : ''}>OpenAPI Diff</a><a href="/einvoice"${path === '/einvoice' ? ' style="font-weight:700;color:#fff"' : ''}>EU E-Invoice</a><a href="/openapi.json">OpenAPI 3.1</a></nav></header>${body}<footer><span>Zero-dependency Cloudflare Worker Edge API (&lt;2ms deterministic execution · Zero data retention)</span><span><a href="/api/health">Status</a> · <a href="/mcp">Remote MCP</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">OpenAPI Spec</a> · <a href="https://apify.com/pricegate" target="_blank" rel="noopener">Apify Actors</a></span></footer></div></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${description}"><style>${BASE_CSS}</style></head><body><div class="wrap"><header><a class="brand" href="/">PriceGate Edge Tools</a><nav><a href="/hts"${path === '/hts' ? ' style="font-weight:700;color:#fff"' : ''}>US HTS Duty</a><a href="/sql"${path === '/sql' ? ' style="font-weight:700;color:#fff"' : ''}>PG Lock Audit</a><a href="/vibe"${path === '/vibe' ? ' style="font-weight:700;color:#fff"' : ''}>Vibe Security</a><a href="/openapi"${path === '/openapi' ? ' style="font-weight:700;color:#fff"' : ''}>OpenAPI Diff</a><a href="/einvoice"${path === '/einvoice' ? ' style="font-weight:700;color:#fff"' : ''}>EU E-Invoice</a><a href="/datev"${path === '/datev' ? ' style="font-weight:700;color:#fff"' : ''}>DATEV CSV</a><a href="/global-einvoice"${path === '/global-einvoice' ? ' style="font-weight:700;color:#fff"' : ''}>Global E-Invoice</a><a href="/openapi.json">OpenAPI 3.1</a></nav></header>${body}<footer><span>Zero-dependency Cloudflare Worker Edge API (&lt;2ms deterministic execution · Zero data retention)</span><span><a href="/api/health">Status</a> · <a href="/mcp">Remote MCP</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">OpenAPI Spec</a> · <a href="https://apify.com/pricegate" target="_blank" rel="noopener">Apify Actors</a></span></footer></div></body></html>`;
 }
 
 function renderHomePage() {
   return layout({
-    title: 'PriceGate Edge Tools — Free US HTS Tariff, EU E-Invoice, OpenAPI Diff, PG Lock & Vibe Security Scanners',
-    description: 'Free instant web tools and edge REST APIs: US HTS 301/232/IEEPA duty calculator, EU EN 16931 Factur-X/Peppol XML validator, OpenAPI breaking diff auditor, PostgreSQL lock checker, and Supabase RLS scanner.',
+    title: 'PriceGate Edge Tools — Free US HTS Tariff, DATEV CSV, Global E-Invoice, OpenAPI Diff, PG Lock & Vibe Security Scanners',
+    description: 'Free instant web tools and edge REST APIs: US HTS 301/232/IEEPA duty calculator, ZUGFeRD/XRechnung to DATEV CSV converter, Global KSeF/ZATCA/Japan/Brazil e-invoice validator, OpenAPI breaking diff auditor, PostgreSQL lock checker, and Supabase RLS scanner.',
     path: '/',
-    body: `<h1>Free Developer &amp; Trade Edge Tools</h1><p class="lead">Deterministic, sub-2ms calculators, validators, and security scanners running on Cloudflare Workers. Use the free web UI below or call the CORS-enabled JSON API directly.</p><div class="grid"><div class="card"><span class="badge">POST /api/hts</span><h3>US HTS Tariff &amp; IEEPA Calculator</h3><p>Stack Base MFN, Section 301 (China), Section 232 (Steel/Aluminum), MPF, HMF, and 2025–2026 IEEPA refund eligibility.</p><a href="/hts">Open HTS Calculator →</a></div><div class="card"><span class="badge">POST /api/sql</span><h3>PostgreSQL Migration Lock Checker</h3><p>Catch table-locking CREATE/DROP INDEX, ALTER COLUMN TYPE, NOT NULL scans, DROP/TRUNCATE, and unbounded writes.</p><a href="/sql">Open SQL Auditor →</a></div><div class="card"><span class="badge">POST /api/vibe</span><h3>Vibe-Coded App Security Scanner</h3><p>Detect missing Supabase RLS, exposed service_role keys, unverified Stripe/Creem webhooks, leaked secrets, and unauth AI routes.</p><a href="/vibe">Open Vibe Scanner →</a></div><div class="card"><span class="badge">POST /api/openapi</span><h3>OpenAPI Breaking Diff &amp; Security Gate</h3><p>Compare Old vs New OpenAPI 3.x JSON contracts to block removed endpoints, new required params, narrowed 2xx schemas, and missing auth.</p><a href="/openapi">Open OpenAPI Auditor →</a></div><div class="card"><span class="badge">POST /api/einvoice</span><h3>EU Factur-X &amp; Peppol EN 16931 Validator</h3><p>Validate UBL 2.1 (Peppol BIS 3.0 / XRechnung) and UN/CEFACT CII (Factur-X / ZUGFeRD) XML invoices for BT &amp; BR-CO-15 compliance.</p><a href="/einvoice">Open E-Invoice Validator →</a></div></div><div class="card" style="margin-top:18px"><span class="badge safe">Zero-Auth Remote MCP Server (Claude Code · Cursor · VS Code)</span><h3>Connect All 5 Tools to Your AI Coding Agent in 10 Seconds</h3><p>Streamable HTTP Model Context Protocol endpoint — no API key, no install, sub-2ms edge execution.</p><pre style="margin:8px 0">claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre></div><div class="cta-bar"><div class="card"><span class="badge safe">Bulk &amp; CI Automation</span><h3>PriceGate Apify Actors</h3><p>Run batch HTS auditing, repo-wide PR scanning, EU Factur-X E-Invoice validation, or scheduled pipelines via Apify &amp; MCP.</p><a href="https://apify.com/pricegate" target="_blank" rel="noopener">Explore PriceGate Actors →</a></div><div class="card"><span class="badge high">Instant Download Kits ($19–$29)</span><h3>Pro Kits &amp; n8n Automation Packs</h3><p>Get the VibeGate Launch Security Kit ($19), Tariff &amp; E-Invoice n8n Pack ($29), or Postgres + OpenAPI CI Pro Kit ($29).</p><a href="https://leijiexura.gumroad.com/l/fmvdpx" target="_blank" rel="noopener">VibeGate Kit ($19)</a> · <a href="https://leijiexura.gumroad.com/l/czrwen" target="_blank" rel="noopener">PG/OpenAPI Kit ($29)</a> · <a href="https://leijiexura.gumroad.com/l/ptrflj" target="_blank" rel="noopener">n8n Pack ($29)</a></div></div>`,
+    body: `<h1>Free Global Compliance, Accounting &amp; DevSecOps Edge Tools</h1><p class="lead">Deterministic, sub-2ms calculators, tax validators, DATEV converters, and security scanners running on Cloudflare Workers. Use the free zero-storage web UI below or call the CORS-enabled JSON API &amp; Remote MCP server.</p><div class="grid"><div class="card"><span class="badge">POST /api/hts</span><h3>US HTS Tariff &amp; IEEPA Calculator</h3><p>Stack Base MFN, Section 301 (China), Section 232 (Steel/Aluminum), MPF, HMF, and 2025–2026 IEEPA refund eligibility.</p><a href="/hts">Open HTS Calculator →</a></div><div class="card"><span class="badge">POST /api/datev</span><h3>ZUGFeRD &amp; XRechnung → DATEV CSV</h3><p>Convert German UBL 2.1 &amp; CII e-invoices into authentic DATEV EXTF 700 Buchungsstapel CSV (BU-Schlüssel 8/9, SKR03/SKR04).</p><a href="/datev">Open DATEV Converter →</a></div><div class="card"><span class="badge">POST /api/global-einvoice</span><h3>Global 2026–2027 E-Invoice &amp; QR Validator</h3><p>Validate Poland KSeF FA(3) + NIP, Saudi ZATCA Phase 2 + TLV QR Decoder, Japan T-Number Modulo-9, and Brazil NF-e IBS/CBS.</p><a href="/global-einvoice">Open Global Validator →</a></div><div class="card"><span class="badge">POST /api/einvoice</span><h3>EU Factur-X &amp; Peppol EN 16931 Validator</h3><p>Validate UBL 2.1 (Peppol BIS 3.0 / XRechnung) and UN/CEFACT CII (Factur-X / ZUGFeRD) XML invoices for BT &amp; BR-CO-15 compliance.</p><a href="/einvoice">Open E-Invoice Validator →</a></div><div class="card"><span class="badge">POST /api/sql</span><h3>PostgreSQL Migration Lock Checker</h3><p>Catch table-locking CREATE/DROP INDEX, ALTER COLUMN TYPE, NOT NULL scans, DROP/TRUNCATE, and unbounded writes.</p><a href="/sql">Open SQL Auditor →</a></div><div class="card"><span class="badge">POST /api/openapi</span><h3>OpenAPI Breaking Diff &amp; Security Gate</h3><p>Compare Old vs New OpenAPI 3.x JSON contracts to block removed endpoints, new required params, narrowed 2xx schemas, and missing auth.</p><a href="/openapi">Open OpenAPI Auditor →</a></div><div class="card"><span class="badge">POST /api/vibe</span><h3>Vibe-Coded App Security Scanner</h3><p>Detect missing Supabase RLS, exposed service_role keys, unverified Stripe/Creem webhooks, leaked secrets, and unauth AI routes.</p><a href="/vibe">Open Vibe Scanner →</a></div></div><div class="card" style="margin-top:18px"><span class="badge safe">Zero-Auth Remote MCP Server (Claude Code · Cursor · VS Code)</span><h3>Connect All 7 Tools to Your AI Coding Agent in 10 Seconds</h3><p>Streamable HTTP Model Context Protocol endpoint — no API key, no install, sub-2ms edge execution.</p><pre style="margin:8px 0">claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre></div><div class="cta-bar"><div class="card"><span class="badge safe">Bulk &amp; CI Automation</span><h3>PriceGate Apify Actors</h3><p>Run batch HTS auditing, repo-wide PR scanning, EU Factur-X E-Invoice validation, or scheduled pipelines via Apify &amp; MCP.</p><a href="https://apify.com/pricegate" target="_blank" rel="noopener">Explore PriceGate Actors →</a></div><div class="card"><span class="badge high">Instant Download Kits ($19–$29)</span><h3>Pro Kits &amp; n8n Automation Packs</h3><p>Get the VibeGate Launch Security Kit ($19), Tariff &amp; E-Invoice n8n Pack ($29), or Postgres + OpenAPI CI Pro Kit ($29).</p><a href="https://leijiexura.gumroad.com/l/fmvdpx" target="_blank" rel="noopener">VibeGate Kit ($19)</a> · <a href="https://leijiexura.gumroad.com/l/czrwen" target="_blank" rel="noopener">PG/OpenAPI Kit ($29)</a> · <a href="https://leijiexura.gumroad.com/l/ptrflj" target="_blank" rel="noopener">n8n Pack ($29)</a></div></div>`,
   });
 }
 
@@ -307,6 +309,283 @@ function renderEInvoicePage() {
   });
 }
 
+function renderDatevPage() {
+  const xrechnungUbl19 = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+  <cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
+  <cbc:ID>XR-2026-4410</cbc:ID>
+  <cbc:IssueDate>2026-12-18</cbc:IssueDate>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cbc:BuyerReference>991-88412-44</cbc:BuyerReference>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>DE123456789</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity><cbc:RegistrationName>Mittelstand Cloud Systems GmbH</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyLegalEntity><cbc:RegistrationName>Rhein-Ruhr Maschinenbau AG</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="EUR">1000.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>S</cbc:ID>
+        <cbc:Percent>19.00</cbc:Percent>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="EUR">1000.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="EUR">1000.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="EUR">1190.00</cbc:TaxInclusiveAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="C62">1</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">1000.00</cbc:LineExtensionAmount>
+  </cac:InvoiceLine>
+</Invoice>`;
+
+  const zugferdCii7 = `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+                          xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+                          xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocumentContext>
+    <ram:GuidelineSpecifiedDocumentContextParameter>
+      <ram:ID>urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended</ram:ID>
+    </ram:GuidelineSpecifiedDocumentContextParameter>
+  </rsm:ExchangedDocumentContext>
+  <rsm:ExchangedDocument>
+    <ram:ID>ZF-2026-0915</ram:ID>
+    <ram:IssueDateTime><udt:DateTimeString format="102">20261215</udt:DateTimeString></ram:IssueDateTime>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>Fachverlag Berlin GmbH</ram:Name>
+        <ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE987654321</ram:ID></ram:SpecifiedTaxRegistration>
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty><ram:Name>Kanzlei Nordlicht PartG</ram:Name></ram:BuyerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>14.00</ram:CalculatedAmount>
+        <ram:TypeCode>VAT</ram:TypeCode>
+        <ram:BasisAmount>200.00</ram:BasisAmount>
+        <ram:CategoryCode>S</ram:CategoryCode>
+        <ram:RateApplicablePercent>7.00</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>200.00</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>200.00</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="EUR">14.00</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>214.00</ram:GrandTotalAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`;
+
+  const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  return layout({
+    title: 'ZUGFeRD & XRechnung to DATEV Buchungsstapel CSV Converter — Free DSGVO Zero-Storage Tool',
+    description: 'Convert German XRechnung (UBL 2.1) and ZUGFeRD 2.x / Factur-X (UN/CEFACT CII) XML e-invoices into authentic DATEV EXTF 700 Buchungsstapel CSV with BU-Schlüssel 8/9 and SKR03/SKR04 accounts.',
+    path: '/datev',
+    body: `<h1>ZUGFeRD &amp; XRechnung to DATEV Buchungsstapel CSV Converter</h1><p class="lead">Free DSGVO zero-storage tool: convert German XRechnung (UBL 2.1) &amp; ZUGFeRD 2.x (CII) XML e-invoices into import-ready DATEV <code>EXTF;700;21;"Buchungsstapel"</code> CSV with automatic <code>BU-Schlüssel</code> (19% &rarr; 9, 7% &rarr; 8).</p><div class="card"><div class="row"><div><label for="konto">Konto (SKR03: 8400 / 3400 · SKR04: 4400)</label><input id="konto" value="8400"></div><div><label for="gegenkonto">Gegenkonto (Kreditor 70000 / Debitor 10000)</label><input id="gegenkonto" value="70000"></div><div><label for="beraterNr">Berater-Nr.</label><input id="beraterNr" value="1001"></div><div><label for="mandantenNr">Mandanten-Nr.</label><input id="mandantenNr" value="10001"></div></div><label for="xmlInput">XRechnung (UBL 2.1) or ZUGFeRD / Factur-X (UN/CEFACT CII) XML</label><textarea id="xmlInput" style="min-height:220px">${escHtml(xrechnungUbl19)}</textarea><div class="actions"><button id="runBtn">Convert to DATEV EXTF CSV</button><button class="secondary" id="xrPreset">Sample: German XRechnung 19%</button><button class="secondary" id="zfPreset">Sample: ZUGFeRD CII 7%</button><button class="secondary" id="dlBtn">Download DATEV EXTF .csv</button><button class="secondary" id="copyBtn">Copy CSV</button></div></div><div id="out" style="margin-top:18px"></div><div class="cta-bar"><div class="card"><span class="badge high">Automate E-Rechnung &rarr; DATEV</span><h3>Cross-Border Tariff &amp; EU E-Invoice n8n Pack ($29)</h3><p>Automate incoming XRechnung &amp; ZUGFeRD email/webhook validation, DATEV EXTF CSV batch export, and Steuerberater delivery.</p><a href="https://leijiexura.gumroad.com/l/ptrflj" target="_blank" rel="noopener">Get the n8n Automation Pack ($29) →</a> · <a href="https://apify.com/pricegate/pricegate-6" target="_blank" rel="noopener">Apify E-Invoice Actor →</a></div></div><script>const SAMPLE_XR=${JSON.stringify(xrechnungUbl19)};const SAMPLE_ZF=${JSON.stringify(zugferdCii7)};let lastCsv='',lastBeleg='Buchungsstapel';const esc=(s)=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');function flash(btn,txt){if(!txt||!navigator.clipboard)return;const orig=btn.textContent;navigator.clipboard.writeText(txt).then(()=>{btn.textContent='Copied!';setTimeout(()=>{btn.textContent=orig;},1400);});}async function run(){const payload={xml:document.getElementById('xmlInput').value,konto:document.getElementById('konto').value,gegenkonto:document.getElementById('gegenkonto').value,beraterNr:document.getElementById('beraterNr').value,mandantenNr:document.getElementById('mandantenNr').value};const res=await fetch('/api/datev',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok||!data.valid){lastCsv='';const errMsg=data.error||(data.errors||[]).join(' ')||data.summary||'Conversion failed';document.getElementById('out').innerHTML='<div class="card"><span class="badge crit">Invalid XML</span><p>'+esc(errMsg)+'</p></div>';return;}lastCsv=data.datevExtfCsv||'';const b=data.bookingRow||{};lastBeleg=(b.belegfeld1||'Buchungsstapel').replace(/[^A-Za-z0-9_-]/g,'_');const warns=(data.warnings||[]).map(w=>'<li>'+esc(w)+'</li>').join('');document.getElementById('out').innerHTML='<div class="card"><span class="badge safe">DATEV EXTF 700 READY · '+esc(data.format)+'</span><h3>Umsatz: '+esc(b.umsatz)+' '+esc(b.wkz)+' ('+esc(b.sollHaben)+') · BU-Schlüssel: '+esc(b.buSchluessel||'—')+' ('+(b.vatRatePct??'—')+'% USt) · Belegdatum: '+esc(b.belegdatum)+'</h3><p>'+esc(data.summary)+'</p><table><tr><th>Umsatz</th><th>S/H</th><th>Konto</th><th>Gegenkonto</th><th>BU</th><th>Datum</th><th>Belegfeld 1</th><th>Buchungstext</th></tr><tr><td><code>'+esc(b.umsatz)+'</code></td><td>'+esc(b.sollHaben)+'</td><td><code>'+esc(b.konto)+'</code></td><td><code>'+esc(b.gegenkonto)+'</code></td><td><code>'+esc(b.buSchluessel||'—')+'</code></td><td><code>'+esc(b.belegdatum)+'</code></td><td>'+esc(b.belegfeld1)+'</td><td>'+esc(b.buchungstext)+'</td></tr></table>'+(warns?'<ul style="color:#fbbf24;margin-top:10px">'+warns+'</ul>':'')+'<h2>DATEV EXTF Buchungsstapel CSV</h2><pre id="csvOut"></pre></div>';document.getElementById('csvOut').textContent=lastCsv;}document.getElementById('runBtn').onclick=run;document.getElementById('xrPreset').onclick=()=>{document.getElementById('xmlInput').value=SAMPLE_XR;document.getElementById('konto').value='8400';run();};document.getElementById('zfPreset').onclick=()=>{document.getElementById('xmlInput').value=SAMPLE_ZF;document.getElementById('konto').value='3400';run();};document.getElementById('copyBtn').onclick=async function(){if(!lastCsv)await run();flash(this,lastCsv);};document.getElementById('dlBtn').onclick=async function(){if(!lastCsv)await run();if(!lastCsv)return;const blob=new Blob([lastCsv],{type:'text/csv;charset=utf-8;'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='EXTF_Buchungsstapel_'+lastBeleg+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);};</script>`,
+  });
+}
+
+function renderGlobalEInvoicePage() {
+  const zatcaQrB64 = 'AR9BbCBSaXlhZGggSW5kdXN0cmlhbCBUcmFkaW5nIENvAg8zMDAxMjM0NTY3MDAwMDMDFDIwMjYtMTItMThUMTQ6MzA6MDBaBAcxMTUwLjAwBQYxNTAuMDAGJ3NoYTI1Njo5Zjg2ZDA4MTg4NGM3ZDY1OWEyZmVhYTBjNTVhZDAxNQcpTUVVQ0lRRDdlY2RzYVNpZ25hdHVyZVBoYXNlMlN0YW1wU2FtcGxlPT0=';
+
+  const plKsefXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+  <Naglowek>
+    <KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>
+    <WariantFormularza>3</WariantFormularza>
+    <DataWytworzeniaFa>2026-12-18T10:15:00Z</DataWytworzeniaFa>
+  </Naglowek>
+  <Podmiot1>
+    <DaneIdentyfikacyjne>
+      <NIP>5260250274</NIP>
+      <Nazwa>Warszawa Cloud Software Sp. z o.o.</Nazwa>
+    </DaneIdentyfikacyjne>
+  </Podmiot1>
+  <Podmiot2>
+    <DaneIdentyfikacyjne>
+      <NIP>5213017228</NIP>
+      <Nazwa>Krakow Logistics S.A.</Nazwa>
+    </DaneIdentyfikacyjne>
+  </Podmiot2>
+  <Fa>
+    <KodWaluty>PLN</KodWaluty>
+    <P_1>2026-12-18</P_1>
+    <P_2>FV/2026/12/0108</P_2>
+    <P_13_1>1000.00</P_13_1>
+    <P_14_1>230.00</P_14_1>
+    <P_15>1230.00</P_15>
+  </Fa>
+</Faktura>`;
+
+  const saZatcaXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:ProfileID>reporting:1.0</cbc:ProfileID>
+  <cbc:ID>SME-2026-0091</cbc:ID>
+  <cbc:UUID>8e6000cf-1a98-4174-b3e7-b5d5954bc10d</cbc:UUID>
+  <cbc:IssueDate>2026-12-18</cbc:IssueDate>
+  <cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode>
+  <cac:AdditionalDocumentReference>
+    <cbc:ID>ICV</cbc:ID>
+    <cbc:UUID>42</cbc:UUID>
+  </cac:AdditionalDocumentReference>
+  <cac:AdditionalDocumentReference>
+    <cbc:ID>PIH</cbc:ID>
+    <cac:Attachment>
+      <cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==</cbc:EmbeddedDocumentBinaryObject>
+    </cac:Attachment>
+  </cac:AdditionalDocumentReference>
+  <cac:AdditionalDocumentReference>
+    <cbc:ID>QR</cbc:ID>
+    <cac:Attachment>
+      <cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${zatcaQrB64}</cbc:EmbeddedDocumentBinaryObject>
+    </cac:Attachment>
+  </cac:AdditionalDocumentReference>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>300123456700003</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity><cbc:RegistrationName>Al Riyadh Industrial Trading Co</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyLegalEntity><cbc:RegistrationName>Jeddah Port Services LLC</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal><cbc:TaxAmount currencyID="SAR">150.00</cbc:TaxAmount></cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="SAR">1000.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="SAR">1000.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="SAR">1150.00</cbc:TaxInclusiveAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:LineExtensionAmount currencyID="SAR">1000.00</cbc:LineExtensionAmount>
+  </cac:InvoiceLine>
+</Invoice>`;
+
+  const jpPintXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:peppol:pint:billing-1@jp-1</cbc:CustomizationID>
+  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
+  <cbc:ID>JP-2026-8820</cbc:ID>
+  <cbc:IssueDate>2026-12-18</cbc:IssueDate>
+  <cbc:DocumentCurrencyCode>JPY</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>T7000012050002</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity><cbc:RegistrationName>東京デジタル精機株式会社</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyLegalEntity><cbc:RegistrationName>大阪クラウド商事株式会社</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="JPY">10800</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="JPY">100000</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="JPY">10000</cbc:TaxAmount>
+      <cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>10</cbc:Percent></cac:TaxCategory>
+    </cac:TaxSubtotal>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="JPY">10000</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="JPY">800</cbc:TaxAmount>
+      <cac:TaxCategory><cbc:ID>AA</cbc:ID><cbc:Percent>8</cbc:Percent></cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="JPY">110000</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="JPY">110000</cbc:LineExtensionAmount>
+    <cbc:TaxInclusiveAmount currencyID="JPY">120800</cbc:TaxInclusiveAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:LineExtensionAmount currencyID="JPY">110000</cbc:LineExtensionAmount>
+  </cac:InvoiceLine>
+</Invoice>`;
+
+  const brNfeXml = `<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35261211222333000181550010000010421000010429" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <mod>55</mod>
+        <nNF>1042</nNF>
+        <dhEmi>2026-12-18T14:30:00-03:00</dhEmi>
+      </ide>
+      <emit>
+        <CNPJ>11222333000181</CNPJ>
+        <xNome>Paulista Automacao Industrial Ltda</xNome>
+      </emit>
+      <dest>
+        <CNPJ>00000000000191</CNPJ>
+        <xNome>Sul Brasil Comercio S.A.</xNome>
+      </dest>
+      <det nItem="1">
+        <prod><cProd>SKU-01</cProd><vProd>1000.00</vProd></prod>
+        <imposto>
+          <IBSCBS>
+            <CST>000</CST>
+            <gIBSCBS><vBC>1000.00</vBC><vCBS>9.00</vCBS><vIBS>1.00</vIBS></gIBSCBS>
+          </IBSCBS>
+        </imposto>
+      </det>
+      <total>
+        <ICMSTot><vProd>1000.00</vProd><vNF>1000.00</vNF></ICMSTot>
+        <IBSCBSTot><vBCIBSCBS>1000.00</vBCIBSCBS><vCBS>9.00</vCBS><vIBS>1.00</vIBS></IBSCBSTot>
+      </total>
+    </infNFe>
+  </NFe>
+</nfeProc>`;
+
+  const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  return layout({
+    title: 'Global 2026–2027 E-Invoice & Tax Checksum Validator — KSeF FA(3), ZATCA QR, Japan T-Number, Brazil NF-e',
+    description: 'Validate Poland KSeF FA(3) XML & NIP Modulo-11, Saudi ZATCA Fatoora Phase 2 & TLV Base64 QR codes, Japan Qualified Invoice T-Number Modulo-9, and Brazil NF-e 4.00 IBS/CBS & CNPJ in <2ms.',
+    path: '/global-einvoice',
+    body: `<h1>Global 2026–2027 E-Invoice &amp; Tax Checksum Validator</h1><p class="lead">Pre-flight validator for mandatory global e-invoicing schemas &amp; national tax ID checksums: <strong>Poland KSeF FA(3) + NIP</strong>, <strong>Saudi ZATCA Phase 2 + TLV QR Decoder</strong>, <strong>Japan Qualified Invoice (適格請求書) + T-Number</strong>, and <strong>Brazil NF-e 4.00 Reforma Tributária IBS/CBS + CNPJ</strong>.</p><div class="card"><div class="row"><div><label for="countrySelect">Jurisdiction / Auto-Detect</label><select id="countrySelect"><option value="AUTO">Auto-Detect Schema / Country</option><option value="PL">Poland — KSeF FA(3) &amp; NIP Modulo-11</option><option value="SA">Saudi Arabia — ZATCA Phase 2 &amp; TLV QR</option><option value="JP">Japan — Qualified Invoice PINT-JP &amp; T-Number</option><option value="BR">Brazil — NF-e 4.00 IBS/CBS &amp; CNPJ</option><option value="DE">Germany — XRechnung &amp; ZUGFeRD</option></select></div><div><label for="qrInput">Optional Standalone ZATCA QR (Base64) or Tax ID (NIP / T-Number / CNPJ)</label><input id="qrInput" placeholder="Leave blank when validating XML, or paste ZATCA Base64 QR / Tax ID"></div></div><label for="xmlInput">E-Invoice XML Payload (KSeF FA(3), ZATCA UBL 2.1, Japan PINT-JP, Brazil NF-e 4.00, or EU EN 16931)</label><textarea id="xmlInput" style="min-height:220px">${escHtml(plKsefXml)}</textarea><div class="actions"><button id="runBtn">Validate Global E-Invoice</button><button class="secondary" id="plPreset">Poland KSeF FA(3)</button><button class="secondary" id="saPreset">Saudi ZATCA Phase 2 + TLV QR</button><button class="secondary" id="jpPreset">Japan PINT-JP T-Number</button><button class="secondary" id="brPreset">Brazil NF-e IBS/CBS</button><button class="secondary" id="qrOnlyPreset">Standalone ZATCA QR</button><button class="secondary" id="prMdBtn">Copy PR Markdown Badge &amp; Report</button></div></div><div id="out" style="margin-top:18px"></div><div class="cta-bar"><div class="card"><span class="badge high">Global ERP &amp; CI Compliance</span><h3>Cross-Border Tariff &amp; Global E-Invoice n8n Pack ($29)</h3><p>Pre-validate KSeF, ZATCA, Peppol/Factur-X, and NF-e payloads in n8n or CI pipelines before submitting to government clearance portals.</p><a href="https://leijiexura.gumroad.com/l/ptrflj" target="_blank" rel="noopener">Get the n8n Automation Pack ($29) →</a> · <a href="https://apify.com/pricegate/pricegate-6" target="_blank" rel="noopener">Apify Batch Actor →</a></div></div><script>const PRESETS={PL:${JSON.stringify(plKsefXml)},SA:${JSON.stringify(saZatcaXml)},JP:${JSON.stringify(jpPintXml)},BR:${JSON.stringify(brNfeXml)},QR:${JSON.stringify(zatcaQrB64)}};let lastGlobal=null;const esc=(s)=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');function flash(btn,txt){if(!txt||!navigator.clipboard)return;const orig=btn.textContent;navigator.clipboard.writeText(txt).then(()=>{btn.textContent='Copied!';setTimeout(()=>{btn.textContent=orig;},1400);});}async function run(){const country=document.getElementById('countrySelect').value;const xml=document.getElementById('xmlInput').value.trim();const extra=document.getElementById('qrInput').value.trim();const payload={country};if(xml)payload.xml=xml;if(extra){if(extra.length>24&&/^[A-Za-z0-9+/]+={0,2}$/.test(extra))payload.qrBase64=extra;else payload.taxId=extra;}const res=await fetch('/api/global-einvoice',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok){lastGlobal=null;document.getElementById('out').innerHTML='<div class="card"><span class="badge crit">Error</span><p>'+esc(data.error)+'</p></div>';return;}lastGlobal=data;const cls=data.riskLevel==='SAFE'?'safe':(data.riskLevel==='CRITICAL'?'crit':'high');const t=data.totals||{};const qr=data.qrDecoded;const qrHtml=qr?'<h2>Decoded Saudi ZATCA TLV QR Tags</h2><table><tr><th>TLV Tag</th><th>Field</th><th>Decoded Value</th></tr><tr><td>Tag 1</td><td>Seller Name</td><td>'+esc(qr.sellerName)+'</td></tr><tr><td>Tag 2</td><td>Saudi VAT TRN (15-digit)</td><td><code>'+esc(qr.vatNumber)+'</code> '+(qr.vatValid?'✅':'❌')+'</td></tr><tr><td>Tag 3</td><td>Invoice Timestamp</td><td><code>'+esc(qr.timestamp)+'</code></td></tr><tr><td>Tag 4</td><td>Invoice Total (with VAT)</td><td>'+esc(qr.invoiceTotal)+'</td></tr><tr><td>Tag 5</td><td>VAT Total</td><td>'+esc(qr.vatTotal)+'</td></tr><tr><td>Tags 6–9</td><td>Phase 2 Crypto Stamp</td><td>'+(qr.hasPhase2CryptoStamp?'Present (Tags '+esc((qr.tagsPresent||[]).join(', '))+')':'Not present')+'</td></tr></table>':'';const rows=(data.findings||[]).map(f=>'<tr><td>'+esc(f.severity)+'</td><td><code>'+esc(f.rule)+'</code></td><td>'+esc(f.message)+'<br><small style="color:#93a4bd">Fix: '+esc(f.fix)+'</small></td></tr>').join('');document.getElementById('out').innerHTML='<div class="card"><span class="badge '+cls+'">'+(data.valid?'VALID':'INVALID')+' · '+esc(data.country)+' '+esc(data.format)+' ('+esc(data.riskLevel)+')</span><h3>Invoice: '+esc(data.invoiceId||'—')+' · Tax ID: '+esc(data.taxId||'—')+' '+(data.taxIdValid===true?'(Checksum OK)':data.taxIdValid===false?'(Invalid Checksum)':'')+' · Total: '+(t.taxInclusive??'—')+' '+esc(data.currency||'')+'</h3><p>'+esc(data.summary)+'</p>'+qrHtml+(rows?'<table><tr><th>Severity</th><th>Rule</th><th>Issue &amp; Fix</th></tr>'+rows+'</table>':'')+'</div>';}document.getElementById('runBtn').onclick=run;document.getElementById('plPreset').onclick=()=>{document.getElementById('countrySelect').value='PL';document.getElementById('qrInput').value='';document.getElementById('xmlInput').value=PRESETS.PL;run();};document.getElementById('saPreset').onclick=()=>{document.getElementById('countrySelect').value='SA';document.getElementById('qrInput').value='';document.getElementById('xmlInput').value=PRESETS.SA;run();};document.getElementById('jpPreset').onclick=()=>{document.getElementById('countrySelect').value='JP';document.getElementById('qrInput').value='';document.getElementById('xmlInput').value=PRESETS.JP;run();};document.getElementById('brPreset').onclick=()=>{document.getElementById('countrySelect').value='BR';document.getElementById('qrInput').value='';document.getElementById('xmlInput').value=PRESETS.BR;run();};document.getElementById('qrOnlyPreset').onclick=()=>{document.getElementById('countrySelect').value='SA';document.getElementById('xmlInput').value='';document.getElementById('qrInput').value=PRESETS.QR;run();};document.getElementById('prMdBtn').onclick=async function(){if(!lastGlobal)await run();if(!lastGlobal)return;const d=lastGlobal,bt=String.fromCharCode(96),col=d.valid?'10b981':'ef4444',lbl=d.valid?'VALID':'INVALID';const bullets=d.findings.length?d.findings.map(f=>'- **['+f.severity+' · '+f.rule+']** '+f.message):['- **VALID**: Passed '+d.country+' '+d.format+' schema & tax ID checksum ('+bt+(d.taxId||'—')+bt+').'];const md=['![Global E-Invoice](https://img.shields.io/badge/Global_EInvoice-'+lbl+'-'+col+') **Global E-Invoice Audit ('+d.country+' · '+d.format+'): '+lbl+'**','', ...bullets,'','*Scanned with [PriceGate Global E-Invoice Validator](https://pricegate-tools.leijiexuray.workers.dev/global-einvoice)*'].join('\\n');flash(this,md);};</script>`,
+  });
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -320,7 +599,9 @@ export default {
       if (pathname === '/vibe') return htmlResponse(renderVibePage());
       if (pathname === '/openapi') return htmlResponse(renderOpenApiPage());
       if (pathname === '/einvoice') return htmlResponse(renderEInvoicePage());
-      if (pathname === '/api/health') return jsonResponse({ status: 'ok', service: 'pricegate-tools', version: '1.0.0', timestamp: new Date().toISOString() });
+      if (pathname === '/datev') return htmlResponse(renderDatevPage());
+      if (pathname === '/global-einvoice') return htmlResponse(renderGlobalEInvoicePage());
+      if (pathname === '/api/health') return jsonResponse({ status: 'ok', service: 'pricegate-tools', version: '1.1.0', timestamp: new Date().toISOString() });
       if (pathname === '/openapi.json') return jsonResponse(buildOpenApiSpec(url.origin));
     }
     if (pathname === '/api/hts') {
@@ -352,6 +633,20 @@ export default {
       const body = await parseJsonBody(request);
       if (!body || typeof body !== 'object' || typeof body.xml !== 'string') return jsonResponse({ error: 'Request body must be JSON with an "xml" string field.' }, 400);
       try { return jsonResponse(validateEuEInvoice(body)); } catch (err) { return jsonResponse({ error: err.message }, 400); }
+    }
+    if (pathname === '/api/datev') {
+      if (method !== 'POST') return jsonResponse({ error: 'Method Not Allowed. Use POST.' }, 405);
+      const body = await parseJsonBody(request);
+      if (!body || typeof body !== 'object' || typeof body.xml !== 'string') return jsonResponse({ error: 'Request body must be JSON with an "xml" string field.' }, 400);
+      try { return jsonResponse(convertEInvoiceToDatevCsv(body)); } catch (err) { return jsonResponse({ error: err.message }, 400); }
+    }
+    if (pathname === '/api/global-einvoice') {
+      if (method !== 'POST') return jsonResponse({ error: 'Method Not Allowed. Use POST.' }, 405);
+      const body = await parseJsonBody(request);
+      if (!body || typeof body !== 'object' || (!body.xml && !body.qrBase64 && !body.taxId)) {
+        return jsonResponse({ error: 'Request body must be JSON containing "xml", "qrBase64", or "taxId".' }, 400);
+      }
+      try { return jsonResponse(validateGlobalEInvoice(body)); } catch (err) { return jsonResponse({ error: err.message }, 400); }
     }
     return jsonResponse({ error: 'Not Found', path: pathname }, 404);
   },

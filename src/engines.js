@@ -568,8 +568,7 @@ function parseOptionalAmount(raw) {
   return Number.isFinite(n) ? round2(n) : NaN;
 }
 
-export function validateEuEInvoice(input = {}) {
-  const rawXml = typeof input === 'string' ? input : input?.xml;
+function parseXmlDocument(rawXml) {
   if (typeof rawXml !== 'string' || !rawXml.trim()) {
     throw new Error('Provide a non-empty XML string in "xml"');
   }
@@ -628,6 +627,15 @@ export function validateEuEInvoice(input = {}) {
     }
   }
 
+  const firstExact = (p) => nodes.find((n) => n.path === p);
+  const firstEnding = (suffix) => nodes.find((n) => n.path.endsWith(suffix));
+  return { rootLocal, nodes, firstExact, firstEnding };
+}
+
+export function validateEuEInvoice(input = {}) {
+  const rawXml = typeof input === 'string' ? input : input?.xml;
+  const { rootLocal, nodes, firstExact, firstEnding } = parseXmlDocument(rawXml);
+
   const findings = [];
   const syntax = rootLocal === 'Invoice' ? 'UBL_2_1' : rootLocal === 'CrossIndustryInvoice' ? 'CII_FACTURX' : 'UNKNOWN';
 
@@ -651,8 +659,6 @@ export function validateEuEInvoice(input = {}) {
     };
   }
 
-  const firstExact = (p) => nodes.find((n) => n.path === p);
-  const firstEnding = (suffix) => nodes.find((n) => n.path.endsWith(suffix));
   const VAT_RE = /^[A-Z]{2}[A-Z0-9]{2,12}$/;
 
   let invoiceId = null;
@@ -895,4 +901,958 @@ export function validateEuEInvoice(input = {}) {
       ? `Valid EN 16931 ${syntax === 'UBL_2_1' ? 'UBL 2.1 (Peppol/XRechnung)' : 'UN/CEFACT CII (Factur-X/ZUGFeRD)'} e-invoice.`
       : `Detected ${errorCount} error(s) and ${warningCount} warning(s) in ${syntax} e-invoice (${riskLevel} risk).`,
   };
+}
+
+function sanitizeDatevText(str, maxLen = 60) {
+  return String(str || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/"/g, '')
+    .replace(/;/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen)
+    .trim();
+}
+
+function mapVatToDatevBuSchluessel(vatRatePct) {
+  if (typeof vatRatePct !== 'number' || !Number.isFinite(vatRatePct)) return '';
+  if (Math.abs(vatRatePct - 19) <= 0.5) return '9';
+  if (Math.abs(vatRatePct - 7) <= 0.5) return '8';
+  if (Math.abs(vatRatePct) < 0.01) return '0';
+  return '';
+}
+
+export function convertEInvoiceToDatevCsv(input = {}) {
+  const opts = typeof input === 'string' ? { xml: input } : (input || {});
+  const { rootLocal, nodes, firstExact, firstEnding } = parseXmlDocument(opts.xml);
+
+  const isUbl = rootLocal === 'Invoice' || rootLocal === 'CreditNote';
+  const isCii = rootLocal === 'CrossIndustryInvoice';
+  const format = isUbl ? 'UBL_2_1' : isCii ? 'CII_ZUGFERD' : 'UNKNOWN';
+
+  if (format === 'UNKNOWN') {
+    return {
+      valid: false,
+      format: 'UNKNOWN',
+      errors: [`Unrecognized XML root <${rootLocal || 'unknown'}>. Expected UBL 2.1 <Invoice>/<CreditNote> or ZUGFeRD/CII <CrossIndustryInvoice>.`],
+      warnings: [],
+      summary: 'Cannot convert to DATEV CSV: unrecognized EN 16931 e-invoice XML root.',
+      bookingRow: null,
+      datevExtfCsv: null,
+    };
+  }
+
+  let invoiceId = '';
+  let isoDate = '';
+  let belegdatum = '';
+  let yearStr = '2026';
+  let currency = 'EUR';
+  let sellerName = '';
+  let buyerName = '';
+  let sellerVat = '';
+  let netAmount = null;
+  let taxAmount = null;
+  let grossAmount = null;
+  let vatRatePct = null;
+
+  if (isUbl) {
+    const r = rootLocal;
+    invoiceId = firstExact(`${r}/ID`)?.text || '';
+    const rawDate = firstExact(`${r}/IssueDate`)?.text || '';
+    const dm = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dm && isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      yearStr = dm[1];
+      isoDate = rawDate;
+      belegdatum = `${dm[3]}${dm[2]}`;
+    }
+    currency = (firstExact(`${r}/DocumentCurrencyCode`)?.text || 'EUR').trim().toUpperCase();
+    sellerName =
+      nodes.find((n) => n.path.startsWith(`${r}/AccountingSupplierParty/`) && n.path.endsWith('/PartyLegalEntity/RegistrationName') && n.text)?.text ||
+      nodes.find((n) => n.path.startsWith(`${r}/AccountingSupplierParty/`) && n.path.endsWith('/PartyName/Name') && n.text)?.text || '';
+    buyerName =
+      nodes.find((n) => n.path.startsWith(`${r}/AccountingCustomerParty/`) && n.path.endsWith('/PartyLegalEntity/RegistrationName') && n.text)?.text ||
+      nodes.find((n) => n.path.startsWith(`${r}/AccountingCustomerParty/`) && n.path.endsWith('/PartyName/Name') && n.text)?.text || '';
+    sellerVat =
+      nodes.find((n) => n.path.startsWith(`${r}/AccountingSupplierParty/`) && n.path.endsWith('/PartyTaxScheme/CompanyID') && n.text)?.text || '';
+
+    netAmount = parseOptionalAmount(firstExact(`${r}/LegalMonetaryTotal/TaxExclusiveAmount`)?.text);
+    const grossRaw = firstExact(`${r}/LegalMonetaryTotal/TaxInclusiveAmount`)?.text ?? firstExact(`${r}/LegalMonetaryTotal/PayableAmount`)?.text;
+    grossAmount = parseOptionalAmount(grossRaw);
+    const taxNodes = nodes.filter((n) => n.path === `${r}/TaxTotal/TaxAmount`);
+    const chosenTax = taxNodes.find((n) => n.attrs.currencyID === currency) || taxNodes[0];
+    taxAmount = parseOptionalAmount(chosenTax?.text);
+
+    const pctNode =
+      nodes.find((n) => n.path === `${r}/TaxTotal/TaxSubtotal/TaxCategory/Percent` && n.text) ||
+      nodes.find((n) => n.path === `${r}/TaxTotal/TaxSubtotal/Percent` && n.text) ||
+      nodes.find((n) => n.path.endsWith('/ClassifiedTaxCategory/Percent') && n.text);
+    if (pctNode) {
+      const p = Number(pctNode.text.trim());
+      if (Number.isFinite(p)) vatRatePct = round2(p);
+    }
+  } else {
+    invoiceId = firstExact('CrossIndustryInvoice/ExchangedDocument/ID')?.text || '';
+    const dtVal = firstEnding('/ExchangedDocument/IssueDateTime/DateTimeString')?.text || '';
+    const dm8 = dtVal.match(/^(\d{4})(\d{2})(\d{2})$/);
+    const dmIso = dtVal.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const dm = dm8 || dmIso;
+    if (dm && isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      yearStr = dm[1];
+      isoDate = `${dm[1]}-${dm[2]}-${dm[3]}`;
+      belegdatum = `${dm[3]}${dm[2]}`;
+    }
+    currency = (firstEnding('/ApplicableHeaderTradeSettlement/InvoiceCurrencyCode')?.text || 'EUR').trim().toUpperCase();
+    sellerName = firstEnding('/SellerTradeParty/Name')?.text || '';
+    buyerName = firstEnding('/BuyerTradeParty/Name')?.text || '';
+    sellerVat = nodes.find((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedTaxRegistration/ID') && n.text)?.text || '';
+
+    netAmount = parseOptionalAmount(firstEnding('/SpecifiedTradeSettlementHeaderMonetarySummation/TaxBasisTotalAmount')?.text);
+    const grossRaw =
+      firstEnding('/SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount')?.text ??
+      firstEnding('/SpecifiedTradeSettlementHeaderMonetarySummation/DuePayableAmount')?.text;
+    grossAmount = parseOptionalAmount(grossRaw);
+    const taxNodes = nodes.filter((n) => n.path.endsWith('/SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount'));
+    const chosenTax = taxNodes.find((n) => n.attrs.currencyID === currency) || taxNodes[0];
+    taxAmount = parseOptionalAmount(chosenTax?.text);
+
+    const pctNode = nodes.find((n) => n.path.endsWith('/ApplicableTradeTax/RateApplicablePercent') && n.text);
+    if (pctNode) {
+      const p = Number(pctNode.text.trim());
+      if (Number.isFinite(p)) vatRatePct = round2(p);
+    }
+  }
+
+  if (vatRatePct === null && typeof netAmount === 'number' && Number.isFinite(netAmount) && netAmount > 0 && typeof taxAmount === 'number' && Number.isFinite(taxAmount)) {
+    vatRatePct = round2((taxAmount / netAmount) * 100);
+  }
+
+  const errors = [];
+  const warnings = [];
+  if (!invoiceId) errors.push('Missing invoice ID (Belegfeld 1).');
+  if (!belegdatum) errors.push('Missing or invalid invoice issue date (Belegdatum DDMM).');
+  if (grossAmount === null || Number.isNaN(grossAmount)) errors.push('Missing or non-numeric gross invoice amount (Umsatz).');
+  if (!/^[A-Z]{3}$/.test(currency)) errors.push(`Invalid 3-letter ISO currency code "${currency}".`);
+
+  if (typeof netAmount === 'number' && typeof taxAmount === 'number' && typeof grossAmount === 'number' &&
+      Number.isFinite(netAmount) && Number.isFinite(taxAmount) && Number.isFinite(grossAmount) &&
+      Math.abs(round2(netAmount + taxAmount) - grossAmount) > 0.02) {
+    warnings.push(`BR-CO-15 rounding warning: net (${netAmount}) + tax (${taxAmount}) != gross (${grossAmount}).`);
+  }
+  if (currency !== 'EUR') {
+    warnings.push(`Foreign currency ${currency} detected; confirm FX exchange rate (Kurs) in DATEV Rechnungswesen.`);
+  }
+
+  const defaultKonto = String(opts.bookingType || '').toLowerCase() === 'expense'
+    ? '3400'
+    : String(opts.chart || '').toUpperCase() === 'SKR04'
+      ? '4400'
+      : '8400';
+  const konto = sanitizeDatevText(opts.konto || defaultKonto, 9).replace(/\D/g, '') || defaultKonto;
+  const gegenkonto = sanitizeDatevText(opts.gegenkonto || '70000', 9).replace(/\D/g, '') || '70000';
+  const beraterNr = String(opts.beraterNr || '1001').replace(/\D/g, '') || '1001';
+  const mandantenNr = String(opts.mandantenNr || '10001').replace(/\D/g, '') || '10001';
+  const buSchluessel = mapVatToDatevBuSchluessel(vatRatePct);
+  if (!buSchluessel && vatRatePct !== null) {
+    warnings.push(`Non-standard German VAT rate (${vatRatePct}%) has no automatic DATEV BU-Schlüssel (8/9/0); review tax key manually.`);
+  }
+
+  const isCredit = rootLocal === 'CreditNote' || (typeof grossAmount === 'number' && grossAmount < 0);
+  const sollHaben = opts.sollHaben === 'H' || isCredit ? 'H' : 'S';
+  const cleanGross = typeof grossAmount === 'number' && Number.isFinite(grossAmount) ? Math.abs(grossAmount) : 0;
+  const umsatz = cleanGross.toFixed(2).replace('.', ',');
+  const belegfeld1 = sanitizeDatevText(invoiceId, 36);
+  const rawPartyText = sellerName && buyerName ? `${sellerName} - ${buyerName}` : (sellerName || buyerName || belegfeld1 || 'E-Rechnung');
+  const buchungstext = sanitizeDatevText(rawPartyText, 60);
+
+  const wjBeginn = `${yearStr}0101`;
+  const ymdCompact = isoDate ? isoDate.replace(/-/g, '') : `${yearStr}1231`;
+  const createdTs = `${ymdCompact}120000000`;
+
+  const extfHeader = `EXTF;700;21;"Buchungsstapel";13;${createdTs};;"PG";"";"";${beraterNr};${mandantenNr};${wjBeginn};4;${ymdCompact};${ymdCompact};"PriceGate E-Rechnung";"";1;0;0;"${currency}";;"";;;"";;;"";""`;
+  const colHeader = 'Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext';
+  const dataRow = `${umsatz};"${sollHaben}";"${currency}";;;;${konto};${gegenkonto};${buSchluessel};${belegdatum};"${belegfeld1}";"";;"${buchungstext}"`;
+
+  const valid = errors.length === 0;
+  const bookingRow = {
+    umsatz,
+    sollHaben,
+    wkz: currency,
+    konto,
+    gegenkonto,
+    buSchluessel,
+    belegdatum,
+    isoDate: isoDate || null,
+    belegfeld1,
+    buchungstext,
+    grossAmount: typeof grossAmount === 'number' && Number.isFinite(grossAmount) ? grossAmount : null,
+    netAmount: typeof netAmount === 'number' && Number.isFinite(netAmount) ? netAmount : null,
+    taxAmount: typeof taxAmount === 'number' && Number.isFinite(taxAmount) ? taxAmount : null,
+    vatRatePct,
+    sellerName: sellerName || null,
+    buyerName: buyerName || null,
+    sellerVat: sellerVat || null,
+  };
+
+  return {
+    valid,
+    format,
+    errors,
+    warnings,
+    summary: valid
+      ? `Converted ${format === 'UBL_2_1' ? 'XRechnung/UBL 2.1' : 'ZUGFeRD/CII'} invoice ${belegfeld1} (${umsatz} ${currency}, BU-Schlüssel ${buSchluessel || 'none'}) to DATEV EXTF 700 Buchungsstapel CSV.`
+      : `DATEV conversion failed with ${errors.length} error(s): ${errors.join(' ')}`,
+    bookingRow,
+    datevExtfCsv: valid ? [extfHeader, colHeader, dataRow].join('\r\n') : null,
+  };
+}
+
+export function validatePolishNip(rawNip) {
+  const cleaned = String(rawNip || '').trim().toUpperCase().replace(/^PL\s*/, '').replace(/[\s-]/g, '');
+  if (!/^\d{10}$/.test(cleaned) || /^0{10}$/.test(cleaned)) {
+    return { valid: false, normalized: cleaned, expectedCheckDigit: null, reason: 'Polish NIP must contain exactly 10 digits.' };
+  }
+  const weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(cleaned[i]) * weights[i];
+  const rem = sum % 11;
+  if (rem === 10) {
+    return { valid: false, normalized: cleaned, expectedCheckDigit: null, reason: 'Invalid NIP: Modulo-11 remainder is 10.' };
+  }
+  const actual = Number(cleaned[9]);
+  const valid = rem === actual;
+  return {
+    valid,
+    normalized: cleaned,
+    expectedCheckDigit: rem,
+    reason: valid ? 'Valid 10-digit Polish NIP (Modulo-11 passed).' : `Invalid NIP check digit: expected ${rem}, got ${actual}.`,
+  };
+}
+
+export function validateJapanTNumber(rawT) {
+  const cleaned = String(rawT || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  const m = cleaned.match(/^T([1-9])(\d{12})$/);
+  if (!m) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      checkDigit: null,
+      expectedCheckDigit: null,
+      reason: 'Japan Qualified Invoice T-Number must start with "T" followed by 13 digits (first digit 1-9).',
+    };
+  }
+  const checkDigit = Number(m[1]);
+  const base = m[2];
+  let sum = 0;
+  for (let n = 1; n <= 12; n++) {
+    const digitFromRight = Number(base[12 - n]);
+    const weight = n % 2 === 1 ? 1 : 2;
+    sum += digitFromRight * weight;
+  }
+  const expectedCheckDigit = 9 - (sum % 9);
+  const valid = checkDigit === expectedCheckDigit;
+  return {
+    valid,
+    normalized: `T${m[1]}${base}`,
+    checkDigit,
+    expectedCheckDigit,
+    reason: valid
+      ? 'Valid Japan Qualified Invoice T-Number (NTA Modulo-9 passed).'
+      : `Invalid Japan T-Number Modulo-9 check digit: expected ${expectedCheckDigit}, got ${checkDigit}.`,
+  };
+}
+
+export function validateBrazilCnpj(rawCnpj) {
+  const cleaned = String(rawCnpj || '').trim().replace(/[./-\s]/g, '');
+  if (!/^\d{14}$/.test(cleaned) || /^(\d)\1{13}$/.test(cleaned)) {
+    return { valid: false, normalized: cleaned, expectedCheckDigits: null, reason: 'Brazilian CNPJ must contain 14 non-identical digits.' };
+  }
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let s1 = 0;
+  for (let i = 0; i < 12; i++) s1 += Number(cleaned[i]) * w1[i];
+  const r1 = s1 % 11;
+  const c1 = r1 < 2 ? 0 : 11 - r1;
+
+  let s2 = 0;
+  for (let i = 0; i < 12; i++) s2 += Number(cleaned[i]) * w2[i];
+  s2 += c1 * w2[12];
+  const r2 = s2 % 11;
+  const c2 = r2 < 2 ? 0 : 11 - r2;
+
+  const actual = cleaned.slice(12, 14);
+  const expected = `${c1}${c2}`;
+  const valid = actual === expected;
+  return {
+    valid,
+    normalized: cleaned,
+    expectedCheckDigits: expected,
+    reason: valid ? 'Valid 14-digit Brazilian CNPJ (2-digit Modulo-11 passed).' : `Invalid CNPJ check digits: expected ${expected}, got ${actual}.`,
+  };
+}
+
+export function decodeZatcaQrBase64(b64Input) {
+  const cleaned = String(b64Input || '').trim().replace(/\s+/g, '');
+  if (!cleaned || cleaned.length < 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
+    return { valid: false, errors: ['Invalid Base64 string for ZATCA TLV QR payload.'], tagsPresent: [] };
+  }
+  let bin;
+  try {
+    bin = atob(cleaned);
+  } catch {
+    return { valid: false, errors: ['Failed to decode Base64 ZATCA QR payload.'], tagsPresent: [] };
+  }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+  const dec = new TextDecoder('utf-8', { fatal: false });
+  const tagMap = new Map();
+  const errors = [];
+  let offset = 0;
+
+  while (offset < bytes.length) {
+    if (offset + 2 > bytes.length) {
+      errors.push('Truncated ZATCA TLV stream (missing tag/length header).');
+      break;
+    }
+    const tag = bytes[offset++];
+    const len = bytes[offset++];
+    if (tag === 0 || offset + len > bytes.length) {
+      errors.push(`Malformed TLV entry at tag ${tag} (declared length ${len} exceeds remaining bytes).`);
+      break;
+    }
+    tagMap.set(tag, bytes.subarray(offset, offset + len));
+    offset += len;
+  }
+
+  const readStr = (t) => (tagMap.has(t) ? dec.decode(tagMap.get(t)).trim() : null);
+  const sellerName = readStr(1);
+  const vatNumber = readStr(2);
+  const timestamp = readStr(3);
+  const invoiceTotal = readStr(4);
+  const vatTotal = readStr(5);
+  const tagsPresent = [...tagMap.keys()].sort((a, b) => a - b);
+  const hasPhase2CryptoStamp = tagMap.has(6) && tagMap.has(7);
+
+  for (const [t, label] of [[1, 'Seller Name'], [2, 'VAT Registration Number'], [3, 'Timestamp'], [4, 'Invoice Total'], [5, 'VAT Amount']]) {
+    if (!readStr(t)) errors.push(`Missing mandatory ZATCA TLV Tag ${t} (${label}).`);
+  }
+  const vatValid = Boolean(vatNumber && /^3\d{13}3$/.test(vatNumber));
+  if (vatNumber && !vatValid) {
+    errors.push(`ZATCA TLV Tag 2 VAT TRN "${vatNumber}" must be 15 digits starting and ending with "3" (^3\\d{13}3$).`);
+  }
+  if (invoiceTotal && !Number.isFinite(Number(invoiceTotal))) {
+    errors.push(`ZATCA TLV Tag 4 Invoice Total "${invoiceTotal}" is not a valid decimal amount.`);
+  }
+  if (vatTotal && !Number.isFinite(Number(vatTotal))) {
+    errors.push(`ZATCA TLV Tag 5 VAT Total "${vatTotal}" is not a valid decimal amount.`);
+  }
+
+  return {
+    valid: errors.length === 0,
+    sellerName,
+    vatNumber,
+    vatValid,
+    timestamp,
+    invoiceTotal: invoiceTotal !== null && Number.isFinite(Number(invoiceTotal)) ? round2(Number(invoiceTotal)) : invoiceTotal,
+    vatTotal: vatTotal !== null && Number.isFinite(Number(vatTotal)) ? round2(Number(vatTotal)) : vatTotal,
+    hasPhase2CryptoStamp,
+    tagsPresent,
+    errors,
+  };
+}
+
+function finalizeGlobalResult({ country, format, invoiceId = null, currency = null, taxId = null, taxIdValid = null, totals = {}, qrDecoded = null, taxBreakdown = null, findings }) {
+  const errorCount = findings.filter((f) => f.severity === 'CRITICAL' || f.severity === 'HIGH').length;
+  const warningCount = findings.filter((f) => f.severity !== 'CRITICAL' && f.severity !== 'HIGH').length;
+  const riskLevel = findings.some((f) => f.severity === 'CRITICAL')
+    ? 'CRITICAL'
+    : findings.some((f) => f.severity === 'HIGH')
+      ? 'HIGH'
+      : findings.length > 0
+        ? 'MEDIUM'
+        : 'SAFE';
+  const valid = errorCount === 0;
+  const cleanNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+  return {
+    valid,
+    riskLevel,
+    country,
+    format,
+    invoiceId,
+    currency,
+    taxId,
+    taxIdValid,
+    totals: {
+      taxExclusive: cleanNum(totals.taxExclusive),
+      taxAmount: cleanNum(totals.taxAmount),
+      taxInclusive: cleanNum(totals.taxInclusive),
+    },
+    qrDecoded,
+    taxBreakdown,
+    errorCount,
+    warningCount,
+    findings,
+    summary: valid && warningCount === 0
+      ? `Valid ${country} ${format} e-invoice / tax payload.`
+      : `Detected ${errorCount} error(s) and ${warningCount} warning(s) in ${country} ${format} payload (${riskLevel} risk).`,
+  };
+}
+
+export function validateGlobalEInvoice(input = {}) {
+  const opts = typeof input === 'string' ? { xml: input } : (input || {});
+  const countryHint = String(opts.country || 'AUTO').trim().toUpperCase();
+  const rawXml = typeof opts.xml === 'string' ? opts.xml.trim() : '';
+  const rawQr = typeof opts.qrBase64 === 'string' ? opts.qrBase64.trim() : '';
+  const rawTaxId = typeof opts.taxId === 'string' ? opts.taxId.trim() : '';
+
+  // 1. Standalone ZATCA Base64 TLV QR decoding (passed in qrBase64, or non-XML Base64 passed in xml)
+  if ((!rawXml && rawQr) || (rawXml && !rawXml.startsWith('<') && (countryHint === 'SA' || /^[A-Za-z0-9+/]{24,}={0,2}$/.test(rawXml)))) {
+    const qrPayload = rawQr || rawXml;
+    const qr = decodeZatcaQrBase64(qrPayload);
+    const findings = qr.errors.map((msg) => ({
+      id: 'ZATCA_QR_TLV_INVALID',
+      severity: 'CRITICAL',
+      rule: 'ZATCA Fatoora QR TLV',
+      message: msg,
+      fix: 'Encode ZATCA Phase 2 TLV tags 1..5 (Seller, 15-digit 3...3 VAT TRN, ISO Timestamp, Gross Total, VAT Total) + cryptographic tags 6..9 in Base64.',
+    }));
+    if (qr.valid && !qr.hasPhase2CryptoStamp) {
+      findings.push({
+        id: 'ZATCA_QR_PHASE2_STAMP_MISSING',
+        severity: 'MEDIUM',
+        rule: 'ZATCA Phase 2 Tags 6-9',
+        message: 'QR TLV contains Phase 1 tags (1-5) without Phase 2 ECDSA cryptographic stamp tags (6-9).',
+        fix: 'Append Tag 6 (SHA-256 Invoice Hash) and Tag 7-9 (ECDSA Signature & Public Key) for Fatoora Phase 2 B2C simplified invoices.',
+      });
+    }
+    return finalizeGlobalResult({
+      country: 'SA',
+      format: 'ZATCA_QR_TLV',
+      currency: 'SAR',
+      taxId: qr.vatNumber || null,
+      taxIdValid: Boolean(qr.vatValid),
+      totals: {
+        taxExclusive: typeof qr.invoiceTotal === 'number' && typeof qr.vatTotal === 'number' ? round2(qr.invoiceTotal - qr.vatTotal) : null,
+        taxAmount: typeof qr.vatTotal === 'number' ? qr.vatTotal : null,
+        taxInclusive: typeof qr.invoiceTotal === 'number' ? qr.invoiceTotal : null,
+      },
+      qrDecoded: qr,
+      findings,
+    });
+  }
+
+  // 2. Standalone Tax ID checksum validation (if taxId provided without XML)
+  if (!rawXml && rawTaxId) {
+    const inferred = countryHint !== 'AUTO'
+      ? countryHint
+      : /^T\d/i.test(rawTaxId)
+        ? 'JP'
+        : /^3\d{13}3$/.test(rawTaxId.replace(/\s+/g, ''))
+          ? 'SA'
+          : rawTaxId.replace(/\D/g, '').length === 14
+            ? 'BR'
+            : 'PL';
+    const findings = [];
+    let taxIdValid = false;
+    let normalized = rawTaxId;
+    if (inferred === 'PL') {
+      const r = validatePolishNip(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'PL_NIP_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Poland NIP Modulo-11', message: r.reason, fix: 'Verify the 10-digit Polish NIP with weights [6,5,7,2,3,4,5,6,7] mod 11.' });
+    } else if (inferred === 'JP') {
+      const r = validateJapanTNumber(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'JP_T_NUMBER_INVALID', severity: 'CRITICAL', rule: 'Japan NTA Modulo-9', message: r.reason, fix: 'Provide a valid 14-character T-Number (T + 13 digits passing NTA Modulo-9 check).' });
+    } else if (inferred === 'BR') {
+      const r = validateBrazilCnpj(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'BR_CNPJ_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Brazil CNPJ Modulo-11', message: r.reason, fix: 'Verify the 14-digit Brazilian CNPJ 2-digit Modulo-11 verification digits.' });
+    } else if (inferred === 'SA') {
+      const cleanSa = rawTaxId.replace(/\s+/g, '');
+      taxIdValid = /^3\d{13}3$/.test(cleanSa);
+      normalized = cleanSa;
+      if (!taxIdValid) findings.push({ id: 'SA_VAT_TRN_INVALID', severity: 'CRITICAL', rule: 'BR-KSA-40', message: `Saudi VAT TRN "${rawTaxId}" must be 15 digits starting and ending with 3.`, fix: 'Use the 15-digit ZATCA Group/TIN VAT number matching ^3\\d{13}3$.' });
+    } else {
+      throw new Error(`Unsupported standalone taxId country "${inferred}"`);
+    }
+    return finalizeGlobalResult({ country: inferred, format: `${inferred}_TAX_ID_CHECK`, taxId: normalized, taxIdValid, findings });
+  }
+
+  const { rootLocal, nodes, firstExact, firstEnding } = parseXmlDocument(rawXml);
+
+  // Detect target country/profile
+  let detected = countryHint;
+  if (!detected || detected === 'AUTO') {
+    if (rootLocal === 'Faktura') {
+      detected = 'PL';
+    } else if (rootLocal === 'nfeProc' || rootLocal === 'NFe' || rootLocal === 'infNFe') {
+      detected = 'BR';
+    } else if (rootLocal === 'Invoice') {
+      const cust = (firstExact('Invoice/CustomizationID')?.text || '').toLowerCase();
+      const prof = (firstExact('Invoice/ProfileID')?.text || '').toLowerCase();
+      const curr = (firstExact('Invoice/DocumentCurrencyCode')?.text || '').toUpperCase();
+      const hasKsaRef = nodes.some((n) => n.path === 'Invoice/AdditionalDocumentReference/ID' && ['ICV', 'PIH', 'QR'].includes(n.text.toUpperCase()));
+      const hasSaVat = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^3\d{13}3$/.test(n.text.trim()));
+      const hasJpT = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^T\d{13}$/i.test(n.text.trim().replace(/[\s-]/g, '')));
+      if (hasKsaRef || hasSaVat || prof.includes('reporting:1.0') || prof.includes('clearance:1.0') || curr === 'SAR') {
+        detected = 'SA';
+      } else if (hasJpT || cust.includes('pint:billing-1@jp-1') || cust.includes('pint-jp') || curr === 'JPY') {
+        detected = 'JP';
+      } else if (cust.includes('xrechnung')) {
+        detected = 'DE';
+      } else {
+        detected = 'EU';
+      }
+    } else if (rootLocal === 'CrossIndustryInvoice') {
+      const guide = (firstEnding('/GuidelineSpecifiedDocumentContextParameter/ID')?.text || '').toLowerCase();
+      detected = guide.includes('xrechnung') || guide.includes('zugferd') ? 'DE' : 'EU';
+    } else {
+      detected = 'EU';
+    }
+  }
+
+  // --- POLAND: KSeF FA(3) & NIP Checksum ---
+  if (detected === 'PL') {
+    const findings = [];
+    if (rootLocal !== 'Faktura') {
+      findings.push({
+        id: 'KSEF_ROOT_INVALID', severity: 'CRITICAL', rule: 'KSeF FA(3) Schema',
+        message: `Expected Polish KSeF root element <Faktura>, found <${rootLocal}>.`,
+        fix: 'Use <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"> conforming to KSeF FA(3).',
+      });
+      return finalizeGlobalResult({ country: 'PL', format: 'KSEF_FA_3', findings });
+    }
+
+    const kodNode = firstEnding('Naglowek/KodFormularza');
+    const kodSys = kodNode?.attrs?.kodSystemowy || '';
+    if (!kodNode || (!kodSys.includes('FA (3)') && !kodSys.includes('FA(3)'))) {
+      findings.push({
+        id: 'KSEF_KOD_FORMULARZA_FA3_REQUIRED', severity: kodNode ? 'HIGH' : 'CRITICAL', rule: 'KSeF Naglowek / KodFormularza',
+        message: kodNode
+          ? `KodFormularza kodSystemowy="${kodSys}" is outdated or missing "FA (3)" for the 2026 KSeF mandate.`
+          : 'Missing mandatory <Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>.',
+        fix: 'Set <KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza> inside <Naglowek>.',
+      });
+    }
+
+    const p1 = firstEnding('Fa/P_1')?.text || '';
+    const dm = p1.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm || !isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      findings.push({
+        id: 'KSEF_P1_DATE_INVALID', severity: 'CRITICAL', rule: 'KSeF Fa/P_1',
+        message: `Missing or invalid invoice issue date <P_1> "${p1}" (must be YYYY-MM-DD).`,
+        fix: 'Provide a valid ISO date in <Fa><P_1>YYYY-MM-DD</P_1>.',
+      });
+    }
+
+    const invoiceId = firstEnding('Fa/P_2')?.text || null;
+    if (!invoiceId) {
+      findings.push({
+        id: 'KSEF_P2_INVOICE_NUMBER_MISSING', severity: 'CRITICAL', rule: 'KSeF Fa/P_2',
+        message: 'Missing mandatory invoice number <P_2> inside <Fa>.',
+        fix: 'Add <P_2>FV/2026/12/001</P_2> inside <Fa>.',
+      });
+    }
+
+    const currency = firstEnding('Fa/KodWaluty')?.text || 'PLN';
+    const sellerNipRaw = nodes.find((n) => n.path.includes('Podmiot1/') && n.local === 'NIP')?.text || '';
+    const sellerName = nodes.find((n) => n.path.includes('Podmiot1/') && n.local === 'Nazwa')?.text || '';
+    const nipCheck = validatePolishNip(sellerNipRaw);
+
+    if (!sellerNipRaw || !nipCheck.valid) {
+      findings.push({
+        id: 'KSEF_PODMIOT1_NIP_INVALID', severity: 'CRITICAL', rule: 'KSeF Podmiot1/NIP Modulo-11',
+        message: sellerNipRaw ? `Seller Podmiot1 NIP "${sellerNipRaw}" failed checksum: ${nipCheck.reason}` : 'Missing mandatory Seller <NIP> in <Podmiot1>.',
+        fix: 'Provide a valid 10-digit Polish seller <NIP> passing Modulo-11 weights [6,5,7,2,3,4,5,6,7].',
+      });
+    }
+    if (!sellerName) {
+      findings.push({
+        id: 'KSEF_PODMIOT1_NAZWA_MISSING', severity: 'HIGH', rule: 'KSeF Podmiot1/DaneIdentyfikacyjne/Nazwa',
+        message: 'Missing Seller legal name <Nazwa> under <Podmiot1>.',
+        fix: 'Include <DaneIdentyfikacyjne><NIP>...</NIP><Nazwa>...</Nazwa></DaneIdentyfikacyjne> in <Podmiot1>.',
+      });
+    }
+
+    const hasPodmiot2 = nodes.some((n) => n.local === 'Podmiot2');
+    const buyerNipRaw = nodes.find((n) => n.path.includes('Podmiot2/') && n.local === 'NIP')?.text || '';
+    if (!hasPodmiot2) {
+      findings.push({
+        id: 'KSEF_PODMIOT2_MISSING', severity: 'CRITICAL', rule: 'KSeF Podmiot2',
+        message: 'Missing mandatory Buyer section <Podmiot2>.',
+        fix: 'Add <Podmiot2> with buyer <DaneIdentyfikacyjne> (NIP, NrVatUE, NrID, or BrakID=1) and <Nazwa>.',
+      });
+    } else if (buyerNipRaw) {
+      const buyerNipCheck = validatePolishNip(buyerNipRaw);
+      if (!buyerNipCheck.valid) {
+        findings.push({
+          id: 'KSEF_PODMIOT2_NIP_INVALID', severity: 'HIGH', rule: 'KSeF Podmiot2/NIP Modulo-11',
+          message: `Buyer Podmiot2 NIP "${buyerNipRaw}" failed checksum: ${buyerNipCheck.reason}`,
+          fix: 'Correct the 10-digit buyer <NIP> or use <NrVatUE>/<BrakID> for foreign/B2C buyers.',
+        });
+      }
+    }
+
+    const p15 = parseOptionalAmount(firstEnding('Fa/P_15')?.text);
+    const p13_1 = parseOptionalAmount(firstEnding('Fa/P_13_1')?.text);
+    const p14_1 = parseOptionalAmount(firstEnding('Fa/P_14_1')?.text);
+    if (p15 === null || Number.isNaN(p15)) {
+      findings.push({
+        id: 'KSEF_P15_GROSS_TOTAL_MISSING', severity: 'CRITICAL', rule: 'KSeF Fa/P_15',
+        message: 'Missing or non-numeric gross total <P_15> inside <Fa>.',
+        fix: 'Provide total amount due in <P_15>1230.00</P_15>.',
+      });
+    }
+
+    return finalizeGlobalResult({
+      country: 'PL',
+      format: 'KSEF_FA_3',
+      invoiceId,
+      currency,
+      taxId: sellerNipRaw || null,
+      taxIdValid: nipCheck.valid,
+      totals: { taxExclusive: p13_1, taxAmount: p14_1, taxInclusive: p15 },
+      findings,
+    });
+  }
+
+  // --- SAUDI ARABIA: ZATCA Fatoora Phase 2 UBL 2.1 + TLV QR ---
+  if (detected === 'SA') {
+    const findings = [];
+    if (rootLocal !== 'Invoice') {
+      findings.push({
+        id: 'ZATCA_ROOT_INVALID', severity: 'CRITICAL', rule: 'BR-KSA-01',
+        message: `ZATCA Fatoora requires UBL 2.1 <Invoice> root element, found <${rootLocal}>.`,
+        fix: 'Generate UBL 2.1 <Invoice> XML conforming to ZATCA Phase 2 (Integration Phase).',
+      });
+      return finalizeGlobalResult({ country: 'SA', format: 'ZATCA_FATOORA_PHASE2', findings });
+    }
+
+    const invoiceId = firstExact('Invoice/ID')?.text || null;
+    if (!invoiceId) {
+      findings.push({ id: 'ZATCA_INVOICE_ID_MISSING', severity: 'CRITICAL', rule: 'BT-1', message: 'Missing <cbc:ID> invoice number.', fix: 'Add <cbc:ID>SME00023</cbc:ID>.' });
+    }
+    const uuid = firstExact('Invoice/UUID')?.text || '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) {
+      findings.push({
+        id: 'BR_KSA_03_UUID_MISSING', severity: 'CRITICAL', rule: 'BR-KSA-03',
+        message: `Missing or invalid <cbc:UUID> "${uuid}" (ZATCA mandates RFC 4122 UUID on every invoice).`,
+        fix: 'Add <cbc:UUID>8e6000cf-1a98-4174-b3e7-b5d5954bc10d</cbc:UUID> directly under <Invoice>.',
+      });
+    }
+    const issueDate = firstExact('Invoice/IssueDate')?.text || '';
+    const dm = issueDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm || !isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      findings.push({ id: 'ZATCA_ISSUE_DATE_INVALID', severity: 'CRITICAL', rule: 'BT-2', message: `Invalid or missing <cbc:IssueDate> "${issueDate}".`, fix: 'Use YYYY-MM-DD in <cbc:IssueDate>.' });
+    }
+    const currency = firstExact('Invoice/DocumentCurrencyCode')?.text || 'SAR';
+
+    const sellerVat =
+      nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.path.endsWith('/PartyTaxScheme/CompanyID') && n.text)?.text?.trim() || '';
+    const vatValid = /^3\d{13}3$/.test(sellerVat);
+    if (!vatValid) {
+      findings.push({
+        id: 'BR_KSA_40_SELLER_VAT_INVALID', severity: 'CRITICAL', rule: 'BR-KSA-40',
+        message: `Seller Saudi VAT TRN "${sellerVat}" is missing or invalid (must be 15 digits starting and ending with "3").`,
+        fix: 'Set <cac:PartyTaxScheme><cbc:CompanyID>300123456700003</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>.',
+      });
+    }
+
+    const addRefs = nodes.filter((n) => n.path === 'Invoice/AdditionalDocumentReference');
+    const findRef = (refId) => addRefs.find((r) => (r.children.find((c) => c.local === 'ID')?.text || '').trim().toUpperCase() === refId);
+    const icvRef = findRef('ICV');
+    const pihRef = findRef('PIH');
+    const qrRef = findRef('QR');
+
+    const icvVal = icvRef?.children.find((c) => c.local === 'UUID')?.text?.trim() || '';
+    if (!icvRef || !/^\d+$/.test(icvVal)) {
+      findings.push({
+        id: 'BR_KSA_33_ICV_MISSING', severity: 'CRITICAL', rule: 'BR-KSA-33 (ICV)',
+        message: 'Missing or non-integer Invoice Counter Value (<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>1</cbc:UUID>).',
+        fix: 'Include monotonic integer counter ICV inside <cac:AdditionalDocumentReference>.',
+      });
+    }
+
+    const findBinary = (refNode) => {
+      if (!refNode) return '';
+      const stackSearch = [...refNode.children];
+      while (stackSearch.length) {
+        const cur = stackSearch.shift();
+        if (cur.local === 'EmbeddedDocumentBinaryObject' && cur.text) return cur.text.trim();
+        stackSearch.push(...cur.children);
+      }
+      return '';
+    };
+
+    const pihB64 = findBinary(pihRef);
+    if (!pihRef || !pihB64) {
+      findings.push({
+        id: 'BR_KSA_26_PIH_MISSING', severity: 'CRITICAL', rule: 'BR-KSA-26 (PIH)',
+        message: 'Missing Previous Invoice Hash (<cbc:ID>PIH</cbc:ID> with Base64 SHA-256 <cbc:EmbeddedDocumentBinaryObject>).',
+        fix: 'Add PIH AdditionalDocumentReference linking the SHA-256 hash of the preceding invoice.',
+      });
+    }
+
+    const taxExclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxExclusiveAmount')?.text);
+    const taxInclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxInclusiveAmount')?.text);
+    const taxAmount = parseOptionalAmount(nodes.find((n) => n.path === 'Invoice/TaxTotal/TaxAmount')?.text);
+
+    if (taxExclusive !== null && taxInclusive !== null && taxAmount !== null && Math.abs(round2(taxExclusive + taxAmount) - taxInclusive) > 0.02) {
+      findings.push({
+        id: 'ZATCA_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'BR-CO-15',
+        message: `TaxExclusiveAmount (${taxExclusive}) + TaxAmount (${taxAmount}) != TaxInclusiveAmount (${taxInclusive}).`,
+        fix: 'Reconcile UBL LegalMonetaryTotal and TaxTotal amounts.',
+      });
+    }
+
+    const qrB64 = rawQr || findBinary(qrRef);
+    let qrDecoded = null;
+    if (!qrB64) {
+      findings.push({
+        id: 'BR_KSA_27_QR_MISSING', severity: 'HIGH', rule: 'BR-KSA-27 (QR)',
+        message: 'Missing Base64 TLV QR code inside <cac:AdditionalDocumentReference><cbc:ID>QR</cbc:ID>.',
+        fix: 'Embed ZATCA TLV Base64 QR code inside <cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">.',
+      });
+    } else {
+      qrDecoded = decodeZatcaQrBase64(qrB64);
+      for (const err of qrDecoded.errors) {
+        findings.push({ id: 'ZATCA_QR_TLV_INVALID', severity: 'CRITICAL', rule: 'BR-KSA-27 TLV', message: err, fix: 'Regenerate Base64 TLV tags 1..5 matching the XML header.' });
+      }
+      if (qrDecoded.valid && vatValid && qrDecoded.vatNumber !== sellerVat) {
+        findings.push({
+          id: 'ZATCA_QR_VAT_MISMATCH', severity: 'HIGH', rule: 'BR-KSA-27 Consistency',
+          message: `QR TLV Tag 2 VAT (${qrDecoded.vatNumber}) does not match XML Seller CompanyID (${sellerVat}).`,
+          fix: 'Ensure QR Tag 2 encodes the exact Seller VAT TRN from AccountingSupplierParty.',
+        });
+      }
+    }
+
+    return finalizeGlobalResult({
+      country: 'SA',
+      format: 'ZATCA_FATOORA_PHASE2',
+      invoiceId,
+      currency,
+      taxId: sellerVat || null,
+      taxIdValid: vatValid,
+      totals: { taxExclusive, taxAmount, taxInclusive },
+      qrDecoded,
+      findings,
+    });
+  }
+
+  // --- JAPAN: Qualified Invoice (適格請求書 / PINT-JP) & T-Number Modulo-9 ---
+  if (detected === 'JP') {
+    const findings = [];
+    if (rootLocal !== 'Invoice') {
+      findings.push({
+        id: 'JP_PINT_ROOT_INVALID', severity: 'CRITICAL', rule: 'PINT-JP Syntax',
+        message: `Expected Peppol PINT-JP UBL <Invoice> root element, found <${rootLocal}>.`,
+        fix: 'Export Digital Invoice as Peppol PINT-JP UBL 2.1 <Invoice>.',
+      });
+      return finalizeGlobalResult({ country: 'JP', format: 'JP_PINT_QUALIFIED_INVOICE', findings });
+    }
+
+    const invoiceId = firstExact('Invoice/ID')?.text || null;
+    if (!invoiceId) findings.push({ id: 'JP_INVOICE_ID_MISSING', severity: 'CRITICAL', rule: 'ibr-002', message: 'Missing <cbc:ID> invoice number.', fix: 'Add <cbc:ID>JP-2026-001</cbc:ID>.' });
+    const issueDate = firstExact('Invoice/IssueDate')?.text || '';
+    const dm = issueDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm || !isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      findings.push({ id: 'JP_ISSUE_DATE_INVALID', severity: 'CRITICAL', rule: 'ibr-003', message: `Invalid or missing <cbc:IssueDate> "${issueDate}".`, fix: 'Use YYYY-MM-DD in <cbc:IssueDate>.' });
+    }
+    const currency = firstExact('Invoice/DocumentCurrencyCode')?.text || 'JPY';
+
+    const sellerTRaw =
+      rawTaxId ||
+      nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.path.endsWith('/PartyTaxScheme/CompanyID') && n.text)?.text || '';
+    const tCheck = validateJapanTNumber(sellerTRaw);
+    if (!sellerTRaw || !tCheck.valid) {
+      findings.push({
+        id: 'JP_QUALIFIED_T_NUMBER_INVALID', severity: 'CRITICAL', rule: '適格請求書登録番号 (Modulo-9)',
+        message: sellerTRaw ? `Seller registration number "${sellerTRaw}" failed validation: ${tCheck.reason}` : 'Missing Seller Qualified Invoice Registration Number (T + 13 digits).',
+        fix: 'Provide NTA registered T-Number (e.g. T7000012050002) inside AccountingSupplierParty/Party/PartyTaxScheme/CompanyID.',
+      });
+    }
+
+    const subtotals = nodes.filter((n) => n.path === 'Invoice/TaxTotal/TaxSubtotal');
+    const taxBreakdown = [];
+    if (subtotals.length === 0) {
+      findings.push({
+        id: 'JP_TAX_RATE_BREAKDOWN_MISSING', severity: 'HIGH', rule: '適格請求書 税率区分 (8% / 10%)',
+        message: 'Missing <cac:TaxSubtotal> breakdown by consumption tax rate (8% reduced vs 10% standard).',
+        fix: 'Include <cac:TaxSubtotal> entries grouping TaxableAmount and TaxAmount separately for 8% (軽減税率) and 10% (標準税率).',
+      });
+    } else {
+      for (const sub of subtotals) {
+        const taxable = parseOptionalAmount(sub.children.find((c) => c.local === 'TaxableAmount')?.text);
+        const subTax = parseOptionalAmount(sub.children.find((c) => c.local === 'TaxAmount')?.text);
+        const cat = sub.children.find((c) => c.local === 'TaxCategory');
+        const pctRaw = cat?.children.find((c) => c.local === 'Percent')?.text ?? sub.children.find((c) => c.local === 'Percent')?.text;
+        const pct = pctRaw !== undefined ? Number(String(pctRaw).trim()) : NaN;
+        taxBreakdown.push({ ratePct: Number.isFinite(pct) ? pct : null, taxableAmount: taxable, taxAmount: subTax });
+
+        if (![0, 8, 10].includes(pct)) {
+          findings.push({
+            id: 'JP_TAX_RATE_UNSUPPORTED', severity: 'HIGH', rule: 'JP Consumption Tax Rate',
+            message: `Invalid Japanese consumption tax rate "${pctRaw ?? ''}%". Expected 10% (standard), 8% (reduced), or 0% (exempt).`,
+            fix: 'Use <cbc:Percent>10</cbc:Percent> or <cbc:Percent>8</cbc:Percent> inside <cac:TaxCategory>.',
+          });
+        } else if (typeof taxable === 'number' && typeof subTax === 'number' && Number.isFinite(taxable) && Number.isFinite(subTax)) {
+          const expectedTax = taxable * (pct / 100);
+          if (Math.abs(expectedTax - subTax) > 1.0) {
+            findings.push({
+              id: 'JP_TAX_SUBTOTAL_ROUNDING_ERROR', severity: 'CRITICAL', rule: '適格請求書 端数処理',
+              message: `For ${pct}% rate on ${taxable}, expected consumption tax ~${Math.floor(expectedTax)}–${Math.ceil(expectedTax)}, got ${subTax}.`,
+              fix: 'Calculate consumption tax once per tax rate category (floor, round, or ceil within ±1 JPY).',
+            });
+          }
+        }
+      }
+    }
+
+    const taxExclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxExclusiveAmount')?.text);
+    const taxInclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxInclusiveAmount')?.text);
+    const taxAmount = parseOptionalAmount(nodes.find((n) => n.path === 'Invoice/TaxTotal/TaxAmount')?.text);
+    if (taxExclusive !== null && taxInclusive !== null && taxAmount !== null && Math.abs(round2(taxExclusive + taxAmount) - taxInclusive) > 1.0) {
+      findings.push({
+        id: 'JP_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'ibr-co-15',
+        message: `TaxExclusiveAmount (${taxExclusive}) + TaxAmount (${taxAmount}) != TaxInclusiveAmount (${taxInclusive}).`,
+        fix: 'Ensure TaxInclusiveAmount equals TaxExclusiveAmount + TaxTotal/TaxAmount.',
+      });
+    }
+
+    return finalizeGlobalResult({
+      country: 'JP',
+      format: 'JP_PINT_QUALIFIED_INVOICE',
+      invoiceId,
+      currency,
+      taxId: tCheck.normalized || sellerTRaw || null,
+      taxIdValid: tCheck.valid,
+      totals: { taxExclusive, taxAmount, taxInclusive },
+      taxBreakdown,
+      findings,
+    });
+  }
+
+  // --- BRAZIL: NF-e 4.00 Reforma Tributária (NT 2025.002 IBS/CBS) & CNPJ Modulo-11 ---
+  if (detected === 'BR') {
+    const findings = [];
+    const infNode = nodes.find((n) => n.local === 'infNFe');
+    if (!['nfeProc', 'NFe', 'infNFe'].includes(rootLocal) || !infNode) {
+      findings.push({
+        id: 'BR_NFE_ROOT_INVALID', severity: 'CRITICAL', rule: 'SEFAZ NF-e 4.00',
+        message: `Expected Brazilian NF-e XML (<nfeProc> / <NFe> / <infNFe>), found <${rootLocal}>.`,
+        fix: 'Provide SEFAZ NF-e layout 4.00 XML containing <infNFe versao="4.00">.',
+      });
+      return finalizeGlobalResult({ country: 'BR', format: 'BR_NFE_4_00_IBSCBS', findings });
+    }
+
+    const versao = infNode.attrs?.versao || '';
+    if (versao && versao !== '4.00') {
+      findings.push({
+        id: 'BR_NFE_VERSION_INVALID', severity: 'HIGH', rule: 'NF-e Layout 4.00',
+        message: `<infNFe versao="${versao}"> is outdated; SEFAZ requires versao="4.00".`,
+        fix: 'Set versao="4.00" on <infNFe>.',
+      });
+    }
+
+    const invoiceId = firstEnding('ide/nNF')?.text || null;
+    const dhEmi = firstEnding('ide/dhEmi')?.text || '';
+    if (!invoiceId) findings.push({ id: 'BR_NFE_NNF_MISSING', severity: 'CRITICAL', rule: 'NF-e ide/nNF', message: 'Missing mandatory NF-e number <nNF> under <ide>.', fix: 'Add <nNF>1042</nNF> inside <ide>.' });
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(dhEmi)) {
+      findings.push({ id: 'BR_NFE_DHEMI_INVALID', severity: 'HIGH', rule: 'NF-e ide/dhEmi', message: `Missing or invalid emission timestamp <dhEmi> "${dhEmi}".`, fix: 'Format <dhEmi> as ISO-8601 with timezone offset (e.g. 2026-12-18T14:30:00-03:00).' });
+    }
+
+    const emitCnpjRaw = nodes.find((n) => n.path.endsWith('emit/CNPJ'))?.text || '';
+    const emitCnpj = validateBrazilCnpj(emitCnpjRaw);
+    if (!emitCnpjRaw || !emitCnpj.valid) {
+      findings.push({
+        id: 'BR_EMIT_CNPJ_INVALID', severity: 'CRITICAL', rule: 'SEFAZ Rejeição 207 (emit/CNPJ)',
+        message: emitCnpjRaw ? `Issuer <emit><CNPJ> "${emitCnpjRaw}" failed Modulo-11: ${emitCnpj.reason}` : 'Missing mandatory issuer <CNPJ> inside <emit>.',
+        fix: 'Provide a valid 14-digit issuer CNPJ passing 2-digit Modulo-11 verification.',
+      });
+    }
+
+    const destCnpjRaw = nodes.find((n) => n.path.endsWith('dest/CNPJ'))?.text || '';
+    if (destCnpjRaw) {
+      const destCnpj = validateBrazilCnpj(destCnpjRaw);
+      if (!destCnpj.valid) {
+        findings.push({
+          id: 'BR_DEST_CNPJ_INVALID', severity: 'HIGH', rule: 'SEFAZ Rejeição 208 (dest/CNPJ)',
+          message: `Recipient <dest><CNPJ> "${destCnpjRaw}" failed Modulo-11: ${destCnpj.reason}`,
+          fix: 'Correct the 14-digit recipient <CNPJ> in <dest>.',
+        });
+      }
+    }
+
+    const vProd = parseOptionalAmount(firstEnding('ICMSTot/vProd')?.text);
+    const vNF = parseOptionalAmount(firstEnding('ICMSTot/vNF')?.text);
+    if (vNF === null || Number.isNaN(vNF)) {
+      findings.push({ id: 'BR_VNF_TOTAL_MISSING', severity: 'CRITICAL', rule: 'NF-e ICMSTot/vNF', message: 'Missing mandatory invoice total <vNF> inside <total><ICMSTot>.', fix: 'Include <total><ICMSTot><vNF>1000.00</vNF></ICMSTot></total>.' });
+    }
+
+    const ibsCbsNode = nodes.find((n) => n.local === 'IBSCBS' || n.local === 'IBSCBSTot');
+    const vCBS = parseOptionalAmount(nodes.find((n) => n.local === 'vCBS')?.text);
+    const vIBS = parseOptionalAmount(nodes.find((n) => n.local === 'vIBS' || n.local === 'vIBSUF')?.text);
+    if (!ibsCbsNode) {
+      findings.push({
+        id: 'BR_NT_2025_002_IBSCBS_MISSING', severity: 'HIGH', rule: 'NT 2025.002 Reforma Tributária (IBS/CBS)',
+        message: 'Missing 2026 Reforma Tributária <IBSCBS> tax group (CBS federal & IBS state/municipal split).',
+        fix: 'Add <IBSCBS> under <imposto> and <IBSCBSTot> under <total> with <vCBS> and <vIBS> per Nota Técnica 2025.002.',
+      });
+    } else if (vCBS === null && vIBS === null) {
+      findings.push({
+        id: 'BR_IBSCBS_AMOUNTS_MISSING', severity: 'MEDIUM', rule: 'NT 2025.002 vCBS / vIBS',
+        message: '<IBSCBS> group is present but neither <vCBS> nor <vIBS>/<vIBSUF> amount elements were found.',
+        fix: 'Populate test/transition CBS (0.9%) and IBS (0.1%) values in <vCBS> and <vIBS>.',
+      });
+    }
+
+    const totalTax = (typeof vCBS === 'number' ? vCBS : 0) + (typeof vIBS === 'number' ? vIBS : 0);
+    return finalizeGlobalResult({
+      country: 'BR',
+      format: 'BR_NFE_4_00_IBSCBS',
+      invoiceId,
+      currency: 'BRL',
+      taxId: emitCnpjRaw || null,
+      taxIdValid: emitCnpj.valid,
+      totals: { taxExclusive: vProd, taxAmount: (vCBS !== null || vIBS !== null) ? round2(totalTax) : null, taxInclusive: vNF },
+      taxBreakdown: { ibsCbsReady: Boolean(ibsCbsNode), vCBS, vIBS },
+      findings,
+    });
+  }
+
+  // --- GERMANY / EU EN 16931 FALLBACK ---
+  const eu = validateEuEInvoice({ xml: rawXml });
+  const findings = [...eu.findings];
+  if (detected === 'DE' && eu.syntax !== 'UNKNOWN') {
+    const buyerRef = eu.syntax === 'UBL_2_1'
+      ? firstExact('Invoice/BuyerReference')?.text
+      : firstEnding('/BuyerTradeParty/BuyerReference')?.text;
+    if (!buyerRef) {
+      findings.push({
+        id: 'DE_BT_10_LEITWEG_ID_MISSING', severity: 'MEDIUM', rule: 'XRechnung BR-DE-15 (BT-10)',
+        message: 'German XRechnung recommends/requires BuyerReference (BT-10 / Leitweg-ID for B2G and routing reference for B2B).',
+        fix: eu.syntax === 'UBL_2_1' ? 'Add <cbc:BuyerReference>991-12345-67</cbc:BuyerReference>.' : 'Add <ram:BuyerReference>991-12345-67</ram:BuyerReference> inside <ram:BuyerTradeParty>.',
+      });
+    }
+  }
+  const sellerVat = eu.syntax === 'UBL_2_1'
+    ? nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.path.endsWith('/PartyTaxScheme/CompanyID'))?.text || null
+    : nodes.find((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedTaxRegistration/ID'))?.text || null;
+  const sellerVatInvalid = findings.some((f) => f.id === 'BT_31_SELLER_VAT_INVALID');
+
+  return finalizeGlobalResult({
+    country: detected === 'DE' ? 'DE' : 'EU',
+    format: eu.syntax,
+    invoiceId: eu.invoiceId,
+    currency: eu.currency,
+    taxId: sellerVat,
+    taxIdValid: Boolean(sellerVat && !sellerVatInvalid),
+    totals: eu.totals,
+    findings,
+  });
 }
