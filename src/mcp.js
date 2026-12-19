@@ -110,16 +110,16 @@ export const MCP_TOOLS = [
   },
   {
     name: 'validate_global_einvoice',
-    description: 'Validate mandatory 2026-2027 global e-invoice XML schemas and national tax ID checksums: Poland KSeF FA(3) & 10-digit NIP Modulo-11, Saudi Arabia ZATCA Fatoora Phase 2 UBL & TLV Base64 QR code decoder, Japan Qualified Invoice (PINT-JP) & 13-digit T-Number Modulo-9, Brazil NF-e 4.00 Reforma Tributária IBS/CBS & 14-digit CNPJ Modulo-11, plus Germany/EU EN 16931.',
-    annotations: { title: 'Global E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Japan T-Number, Brazil NF-e)', ...READONLY_ANNOTATIONS },
+    description: 'Validate mandatory 2026-2027 global e-invoice XML schemas and national tax ID checksums: Poland KSeF FA(3) & 10-digit NIP Modulo-11, Saudi Arabia ZATCA Fatoora Phase 2 UBL & TLV Base64 QR code decoder, France Factur-X Sept 2026 (DGFiP BT-47 Buyer SIREN) & SIREN/SIRET/La Poste Luhn/FR TVA key, South Korea NTS 전자세금계산서 (<TaxInvoice>) & 10-digit 사업자등록번호 checksum, Japan Qualified Invoice (PINT-JP) & 13-digit T-Number Modulo-9, Brazil NF-e 4.00 Reforma Tributária IBS/CBS & 14-char numeric/alphanumeric CNPJ Modulo-11, plus Germany/EU EN 16931.',
+    annotations: { title: 'Global E-Invoice & Tax Checksum Validator (KSeF, ZATCA QR, Factur-X 2026, Korea e-Tax, Japan T-Number, Brazil NF-e)', ...READONLY_ANNOTATIONS },
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>/<NFe>, or EU EN 16931).' },
-        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
+        xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, France Factur-X 2026 <CrossIndustryInvoice>/<Invoice>, South Korea NTS <TaxInvoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>/<NFe>, or EU EN 16931).' },
+        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'FR', 'KR', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
         qrBase64: { type: 'string', description: 'Optional standalone Saudi ZATCA Fatoora TLV Base64 QR payload to decode and verify.' },
-        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, Japan T-Number, Brazil CNPJ, or Saudi 15-digit VAT TRN).' },
+        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, French SIREN/SIRET/FR TVA, Korean 사업자등록번호 BRN, Japan T-Number, Brazil numeric/alphanumeric CNPJ, or Saudi 15-digit VAT TRN).' },
       },
     },
   },
@@ -153,12 +153,12 @@ function runTool(name, args = {}) {
     case 'validate_eu_einvoice':
       return { ...validateEuEInvoice(args), links: { playground: `${SITE.origin}/einvoice`, apifyActor: 'https://apify.com/pricegate/pricegate-6', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
     case 'convert_einvoice_to_datev_csv':
-      return { ...convertEInvoiceToDatevCsv(args), links: { playground: `${SITE.origin}/datev`, n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
+      return { ...convertEInvoiceToDatevCsv(args), links: { playground: `${SITE.origin}/datev`, einvoicePack: 'https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack', allAccessBundle: 'https://leijiexura.gumroad.com/l/pricegate-all-access-bundle', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
     case 'validate_global_einvoice':
       if (!args.xml && !args.qrBase64 && !args.taxId) {
         throw new Error('Provide at least one of "xml", "qrBase64", or "taxId".');
       }
-      return { ...validateGlobalEInvoice(args), links: { playground: `${SITE.origin}/global-einvoice`, apifyActor: 'https://apify.com/pricegate/pricegate-6', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
+      return { ...validateGlobalEInvoice(args), links: { playground: `${SITE.origin}/global-einvoice`, apifyActor: 'https://apify.com/pricegate/pricegate-6', einvoicePack: 'https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack', allAccessBundle: 'https://leijiexura.gumroad.com/l/pricegate-all-access-bundle', n8nPack: 'https://leijiexura.gumroad.com/l/ptrflj' } };
     default:
       return null;
   }
@@ -179,8 +179,8 @@ function handleRpcMessage(msg) {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.1.0' },
-      instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, German ZUGFeRD/XRechnung to DATEV EXTF CSV conversion, Global 2026-2027 e-invoices (Poland KSeF FA(3)/NIP, Saudi ZATCA Phase 2/TLV QR, Japan T-Number, Brazil NF-e IBS/CBS/CNPJ), EU EN 16931 e-invoices, PostgreSQL migrations, OpenAPI 3.x breaking diffs, and Supabase RLS security.',
+      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.2.0' },
+      instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, German ZUGFeRD/XRechnung to DATEV EXTF CSV conversion, Global 2026-2027 e-invoices (Poland KSeF FA(3)/NIP, Saudi ZATCA Phase 2/TLV QR, France Factur-X 2026/SIREN/SIRET/TVA, South Korea NTS 전자세금계산서/사업자등록번호, Japan T-Number, Brazil NF-e IBS/CBS/Alphanumeric CNPJ), EU EN 16931 e-invoices, PostgreSQL migrations, OpenAPI 3.x breaking diffs, and Supabase RLS security.',
     });
   }
   if (method === 'ping') return rpcOk(id, {});
@@ -215,7 +215,7 @@ export function renderLlmsTxt() {
   const lines = [
     `# ${SITE.name}`,
     '',
-    `> Deterministic, <2ms Cloudflare Workers web tools, CORS JSON REST APIs, and a Zero-Auth Remote Model Context Protocol (MCP) server (${SITE.origin}/mcp) for US HTS Tariff Stacking (MFN, Section 301, Section 232, MPF, HMF, IEEPA), German ZUGFeRD & XRechnung to DATEV EXTF Buchungsstapel CSV Conversion, Global 2026-2027 Mandatory E-Invoice & Tax Checksum Validation (Poland KSeF FA(3) + NIP, Saudi ZATCA Fatoora Phase 2 + TLV QR Decoder, Japan Qualified Invoice PINT-JP + T-Number, Brazil NF-e 4.00 IBS/CBS + CNPJ), EU EN 16931 E-Invoice XML Validation, PostgreSQL Zero-Downtime Migration Lock Auditing, OpenAPI 3.x Breaking-Change & Security Diffing, and Supabase RLS / Next.js Security Scanning.`,
+    `> Deterministic, <2ms Cloudflare Workers web tools, CORS JSON REST APIs, and a Zero-Auth Remote Model Context Protocol (MCP) server (${SITE.origin}/mcp) for US HTS Tariff Stacking (MFN, Section 301, Section 232, MPF, HMF, IEEPA), German ZUGFeRD & XRechnung to DATEV EXTF Buchungsstapel CSV Conversion, Global 2026-2027 Mandatory E-Invoice & Tax Checksum Validation (Poland KSeF FA(3) + NIP, Saudi ZATCA Fatoora Phase 2 + TLV QR Decoder, France Factur-X Sept 2026 + SIREN/SIRET/TVA, South Korea NTS 전자세금계산서 + 사업자등록번호, Japan Qualified Invoice PINT-JP + T-Number, Brazil NF-e 4.00 IBS/CBS + Alphanumeric CNPJ), EU EN 16931 E-Invoice XML Validation, PostgreSQL Zero-Downtime Migration Lock Auditing, OpenAPI 3.x Breaking-Change & Security Diffing, and Supabase RLS / Next.js Security Scanning.`,
     '',
     '## Remote MCP Server (Streamable HTTP, No Authentication Required)',
     `- Endpoint: ${SITE.origin}/mcp`,
@@ -242,8 +242,10 @@ export function renderLlmsTxt() {
     '- [Vibe Security Gate GitHub Action](https://github.com/leijiexuray-art/vibe-security-gate-action)',
     '- [PriceGate Apify Store Actors & Managed Scraper MCP](https://apify.com/pricegate)',
     '- [VibeGate Launch Security Kit ($19)](https://leijiexura.gumroad.com/l/fmvdpx)',
+    '- [Global E-Invoice, DATEV, KSeF & ZATCA Compliance Pack ($29)](https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack)',
     '- [Cross-Border Tariff, EU E-Invoice & Pricing n8n Pack ($29)](https://leijiexura.gumroad.com/l/ptrflj)',
     '- [PostgreSQL Lock-Gate & OpenAPI CI Pro Kit ($29)](https://leijiexura.gumroad.com/l/czrwen)',
+    '- [PriceGate All-Access Compliance & DevSecOps Bundle ($59)](https://leijiexura.gumroad.com/l/pricegate-all-access-bundle)',
     '',
   ];
   return lines.join('\n');
@@ -264,7 +266,7 @@ export async function handleMcpRoute(request, url) {
     const card = {
       name: 'pricegate-edge-tools',
       title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP',
-      version: '1.1.0',
+      version: '1.2.0',
       endpoint: `${SITE.origin}/mcp`,
       transport: 'streamable-http',
       authentication: 'none',

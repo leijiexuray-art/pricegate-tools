@@ -1161,20 +1161,151 @@ export function validateJapanTNumber(rawT) {
   };
 }
 
+function passesLuhnMod10(digits) {
+  if (!/^\d+$/.test(digits) || /^0+$/.test(digits)) return false;
+  let sum = 0;
+  let doubleDigit = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = Number(digits[i]);
+    if (doubleDigit) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
+
+export function validateFrenchSirenSiret(rawId) {
+  const cleaned = String(rawId || '').trim().toUpperCase().replace(/[\s.-]/g, '');
+  const tvaMatch = cleaned.match(/^FR(\d{2})(\d{9})$/);
+  if (tvaMatch) {
+    const keyStr = tvaMatch[1];
+    const siren = tvaMatch[2];
+    if (!passesLuhnMod10(siren)) {
+      return {
+        valid: false,
+        type: 'FR_TVA',
+        normalized: cleaned,
+        siren,
+        reason: `French Intra-EU VAT SIREN "${siren}" failed INSEE Luhn mod-10 check.`,
+      };
+    }
+    const expectedKey = (12 + 3 * (Number(siren) % 97)) % 97;
+    const expectedKeyStr = String(expectedKey).padStart(2, '0');
+    const valid = Number(keyStr) === expectedKey;
+    return {
+      valid,
+      type: 'FR_TVA',
+      normalized: cleaned,
+      siren,
+      reason: valid
+        ? 'Valid 13-char French Intra-EU VAT (SIREN Luhn + mod-97 key passed).'
+        : `Invalid French TVA 2-digit key: expected ${expectedKeyStr}, got ${keyStr}.`,
+    };
+  }
+  if (/^\d{9}$/.test(cleaned)) {
+    const valid = passesLuhnMod10(cleaned);
+    return {
+      valid,
+      type: 'SIREN',
+      normalized: cleaned,
+      siren: cleaned,
+      reason: valid
+        ? 'Valid 9-digit French SIREN (INSEE Luhn mod-10 passed).'
+        : `Invalid 9-digit French SIREN "${cleaned}" (Luhn mod-10 failed).`,
+    };
+  }
+  if (/^\d{14}$/.test(cleaned)) {
+    const siren = cleaned.slice(0, 9);
+    if (!passesLuhnMod10(siren)) {
+      return {
+        valid: false,
+        type: 'SIRET',
+        normalized: cleaned,
+        siren,
+        reason: `Invalid 14-digit French SIRET: base 9-digit SIREN "${siren}" failed Luhn mod-10.`,
+      };
+    }
+    const luhnOk = passesLuhnMod10(cleaned);
+    let laPosteMod5Ok = false;
+    if (!luhnOk && siren === '356000000') {
+      let digitSum = 0;
+      for (let i = 0; i < 14; i++) digitSum += Number(cleaned[i]);
+      laPosteMod5Ok = digitSum % 5 === 0;
+    }
+    const valid = luhnOk || laPosteMod5Ok;
+    return {
+      valid,
+      type: 'SIRET',
+      normalized: cleaned,
+      siren,
+      reason: valid
+        ? (laPosteMod5Ok && !luhnOk
+          ? 'Valid 14-digit French SIRET (La Poste 356000000 INSEE mod-5 exception passed).'
+          : 'Valid 14-digit French SIRET (SIREN + 14-digit Luhn mod-10 passed).')
+        : `Invalid 14-digit French SIRET "${cleaned}" (failed Luhn mod-10${siren === '356000000' ? ' and La Poste mod-5 check' : ''}).`,
+    };
+  }
+  return {
+    valid: false,
+    type: 'UNKNOWN',
+    normalized: cleaned,
+    siren: null,
+    reason: 'French identifier must be a 9-digit SIREN, 14-digit SIRET, or 13-character Intra-EU VAT (FR + 2-digit key + 9-digit SIREN).',
+  };
+}
+
+export function validateKoreanBrn(rawBrn) {
+  const digits = String(rawBrn || '').trim().replace(/[\s-]/g, '');
+  if (!/^\d{10}$/.test(digits) || digits === '0000000000') {
+    return {
+      valid: false,
+      normalized: /^\d{10}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}` : digits,
+      digits,
+      expectedCheckDigit: null,
+      reason: 'South Korean Business Registration Number (사업자등록번호) must contain 10 non-zero digits.',
+    };
+  }
+  const weights = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(digits[i]) * weights[i];
+  sum += Math.floor((Number(digits[8]) * 5) / 10);
+  const expectedCheckDigit = (10 - (sum % 10)) % 10;
+  const actual = Number(digits[9]);
+  const valid = actual === expectedCheckDigit;
+  const normalized = `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
+  return {
+    valid,
+    normalized,
+    digits,
+    expectedCheckDigit,
+    reason: valid
+      ? 'Valid 10-digit Korean Business Registration Number (국세청 사업자등록번호 checksum passed).'
+      : `Invalid Korean BRN check digit: expected ${expectedCheckDigit}, got ${actual}.`,
+  };
+}
+
 export function validateBrazilCnpj(rawCnpj) {
-  const cleaned = String(rawCnpj || '').trim().replace(/[./-\s]/g, '');
-  if (!/^\d{14}$/.test(cleaned) || /^(\d)\1{13}$/.test(cleaned)) {
-    return { valid: false, normalized: cleaned, expectedCheckDigits: null, reason: 'Brazilian CNPJ must contain 14 non-identical digits.' };
+  const cleaned = String(rawCnpj || '').trim().toUpperCase().replace(/[./-\s]/g, '');
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(cleaned) || /^(\d)\1{13}$/.test(cleaned)) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      expectedCheckDigits: null,
+      reason: 'Brazilian CNPJ must contain 12 alphanumeric base characters ([0-9A-Z]) plus 2 numeric check digits (non-identical).',
+    };
   }
   const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
   let s1 = 0;
-  for (let i = 0; i < 12; i++) s1 += Number(cleaned[i]) * w1[i];
+  for (let i = 0; i < 12; i++) s1 += (cleaned.charCodeAt(i) - 48) * w1[i];
   const r1 = s1 % 11;
   const c1 = r1 < 2 ? 0 : 11 - r1;
 
   let s2 = 0;
-  for (let i = 0; i < 12; i++) s2 += Number(cleaned[i]) * w2[i];
+  for (let i = 0; i < 12; i++) s2 += (cleaned.charCodeAt(i) - 48) * w2[i];
   s2 += c1 * w2[12];
   const r2 = s2 % 11;
   const c2 = r2 < 2 ? 0 : 11 - r2;
@@ -1182,11 +1313,14 @@ export function validateBrazilCnpj(rawCnpj) {
   const actual = cleaned.slice(12, 14);
   const expected = `${c1}${c2}`;
   const valid = actual === expected;
+  const isAlpha = /[A-Z]/.test(cleaned.slice(0, 12));
   return {
     valid,
     normalized: cleaned,
     expectedCheckDigits: expected,
-    reason: valid ? 'Valid 14-digit Brazilian CNPJ (2-digit Modulo-11 passed).' : `Invalid CNPJ check digits: expected ${expected}, got ${actual}.`,
+    reason: valid
+      ? `Valid 14-char Brazilian ${isAlpha ? 'Alphanumeric ' : ''}CNPJ (2-digit Modulo-11 passed).`
+      : `Invalid CNPJ check digits: expected ${expected}, got ${actual}.`,
   };
 }
 
@@ -1344,15 +1478,20 @@ export function validateGlobalEInvoice(input = {}) {
 
   // 2. Standalone Tax ID checksum validation (if taxId provided without XML)
   if (!rawXml && rawTaxId) {
+    const compactId = rawTaxId.toUpperCase().replace(/[\s./-]/g, '');
     const inferred = countryHint !== 'AUTO'
       ? countryHint
-      : /^T\d/i.test(rawTaxId)
+      : /^T\d+$/i.test(compactId)
         ? 'JP'
-        : /^3\d{13}3$/.test(rawTaxId.replace(/\s+/g, ''))
-          ? 'SA'
-          : rawTaxId.replace(/\D/g, '').length === 14
-            ? 'BR'
-            : 'PL';
+        : /^FR[A-Z0-9]{2}\d{9}$/.test(compactId) || /^\d{9}$/.test(compactId) || /^\d{3}\s+\d{3}\s+\d{3}\s+\d{5}$/.test(rawTaxId)
+          ? 'FR'
+          : /^3\d{13}3$/.test(compactId)
+            ? 'SA'
+            : /^\d{3}-\d{2}-\d{5}$/.test(rawTaxId)
+              ? 'KR'
+              : /^[0-9A-Z]{12}\d{2}$/.test(compactId)
+                ? 'BR'
+                : 'PL';
     const findings = [];
     let taxIdValid = false;
     let normalized = rawTaxId;
@@ -1370,12 +1509,22 @@ export function validateGlobalEInvoice(input = {}) {
       const r = validateBrazilCnpj(rawTaxId);
       taxIdValid = r.valid;
       normalized = r.normalized;
-      if (!r.valid) findings.push({ id: 'BR_CNPJ_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Brazil CNPJ Modulo-11', message: r.reason, fix: 'Verify the 14-digit Brazilian CNPJ 2-digit Modulo-11 verification digits.' });
+      if (!r.valid) findings.push({ id: 'BR_CNPJ_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Brazil CNPJ Modulo-11', message: r.reason, fix: 'Verify the 14-char Brazilian numeric or alphanumeric CNPJ 2-digit Modulo-11 verification digits.' });
     } else if (inferred === 'SA') {
       const cleanSa = rawTaxId.replace(/\s+/g, '');
       taxIdValid = /^3\d{13}3$/.test(cleanSa);
       normalized = cleanSa;
       if (!taxIdValid) findings.push({ id: 'SA_VAT_TRN_INVALID', severity: 'CRITICAL', rule: 'BR-KSA-40', message: `Saudi VAT TRN "${rawTaxId}" must be 15 digits starting and ending with 3.`, fix: 'Use the 15-digit ZATCA Group/TIN VAT number matching ^3\\d{13}3$.' });
+    } else if (inferred === 'FR') {
+      const r = validateFrenchSirenSiret(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'FR_SIREN_SIRET_INVALID', severity: 'CRITICAL', rule: 'France INSEE Luhn / FR TVA Key', message: r.reason, fix: 'Provide a valid 9-digit SIREN, 14-digit SIRET (Luhn mod 10 / La Poste mod 5), or 13-char FR Intra-EU VAT (FR + 2-digit key + SIREN).' });
+    } else if (inferred === 'KR') {
+      const r = validateKoreanBrn(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'KR_BRN_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Korea NTS 사업자등록번호 Checksum', message: r.reason, fix: 'Provide a valid 10-digit South Korean Business Registration Number (사업자등록번호) passing NTS weights [1,3,7,1,3,7,1,3,5].' });
     } else {
       throw new Error(`Unsupported standalone taxId country "${inferred}"`);
     }
@@ -1391,6 +1540,8 @@ export function validateGlobalEInvoice(input = {}) {
       detected = 'PL';
     } else if (rootLocal === 'nfeProc' || rootLocal === 'NFe' || rootLocal === 'infNFe') {
       detected = 'BR';
+    } else if (rootLocal === 'TaxInvoice') {
+      detected = 'KR';
     } else if (rootLocal === 'Invoice') {
       const cust = (firstExact('Invoice/CustomizationID')?.text || '').toLowerCase();
       const prof = (firstExact('Invoice/ProfileID')?.text || '').toLowerCase();
@@ -1398,18 +1549,30 @@ export function validateGlobalEInvoice(input = {}) {
       const hasKsaRef = nodes.some((n) => n.path === 'Invoice/AdditionalDocumentReference/ID' && ['ICV', 'PIH', 'QR'].includes(n.text.toUpperCase()));
       const hasSaVat = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^3\d{13}3$/.test(n.text.trim()));
       const hasJpT = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^T\d{13}$/i.test(n.text.trim().replace(/[\s-]/g, '')));
+      const hasFrSellerCountry = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'IdentificationCode' && n.text.trim().toUpperCase() === 'FR');
+      const hasFrVat = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^FR[A-Z0-9]{2}\d{9}$/i.test(n.text.trim().replace(/[\s.-]/g, '')));
       if (hasKsaRef || hasSaVat || prof.includes('reporting:1.0') || prof.includes('clearance:1.0') || curr === 'SAR') {
         detected = 'SA';
       } else if (hasJpT || cust.includes('pint:billing-1@jp-1') || cust.includes('pint-jp') || curr === 'JPY') {
         detected = 'JP';
       } else if (cust.includes('xrechnung')) {
         detected = 'DE';
+      } else if (cust.includes('factur-x') || prof.includes('factur-x') || hasFrSellerCountry || hasFrVat) {
+        detected = 'FR';
       } else {
         detected = 'EU';
       }
     } else if (rootLocal === 'CrossIndustryInvoice') {
       const guide = (firstEnding('/GuidelineSpecifiedDocumentContextParameter/ID')?.text || '').toLowerCase();
-      detected = guide.includes('xrechnung') || guide.includes('zugferd') ? 'DE' : 'EU';
+      const hasFrSellerCountry = nodes.some((n) => n.path.includes('/SellerTradeParty/') && n.local === 'CountryID' && n.text.trim().toUpperCase() === 'FR');
+      const hasFrVat = nodes.some((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedTaxRegistration/ID') && /^FR[A-Z0-9]{2,}/i.test(n.text.trim().replace(/[\s.-]/g, '')));
+      if (guide.includes('xrechnung') || guide.includes('zugferd')) {
+        detected = 'DE';
+      } else if (guide.includes('factur-x') || hasFrSellerCountry || hasFrVat) {
+        detected = 'FR';
+      } else {
+        detected = 'EU';
+      }
     } else {
       detected = 'EU';
     }
@@ -1821,6 +1984,202 @@ export function validateGlobalEInvoice(input = {}) {
       taxIdValid: emitCnpj.valid,
       totals: { taxExclusive: vProd, taxAmount: (vCBS !== null || vIBS !== null) ? round2(totalTax) : null, taxInclusive: vNF },
       taxBreakdown: { ibsCbsReady: Boolean(ibsCbsNode), vCBS, vIBS },
+      findings,
+    });
+  }
+
+  // --- FRANCE: Factur-X 1.07.2 / DGFiP Sept 2026 Reform (SIREN/SIRET/TVA + BT-47 Buyer SIREN) ---
+  if (detected === 'FR') {
+    const eu = validateEuEInvoice({ xml: rawXml });
+    if (eu.syntax === 'UNKNOWN') {
+      return finalizeGlobalResult({ country: 'FR', format: 'FACTUR_X_FR_2026', findings: eu.findings });
+    }
+    const findings = [...eu.findings];
+
+    const sellerVat = eu.syntax === 'UBL_2_1'
+      ? (nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.path.endsWith('/PartyTaxScheme/CompanyID') && n.text)?.text?.trim() || '')
+      : (nodes.find((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedTaxRegistration/ID') && ((n.attrs?.schemeID || '').toUpperCase() === 'VA' || (n.attrs?.schemeID || '').toUpperCase() === 'VAT'))?.text?.trim() ||
+         nodes.find((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedTaxRegistration/ID') && n.text)?.text?.trim() || '');
+
+    const sellerLegalId = eu.syntax === 'UBL_2_1'
+      ? (nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.path.endsWith('/PartyLegalEntity/CompanyID') && n.text)?.text?.trim() || '')
+      : (nodes.find((n) => n.path.includes('/SellerTradeParty/') && n.path.endsWith('/SpecifiedLegalOrganization/ID') && n.text)?.text?.trim() || '');
+
+    const vatCheck = sellerVat ? validateFrenchSirenSiret(sellerVat) : null;
+    const legalCheck = sellerLegalId ? validateFrenchSirenSiret(sellerLegalId) : null;
+
+    if (sellerVat && /^FR/i.test(sellerVat) && !vatCheck.valid) {
+      findings.push({
+        id: 'FR_SELLER_TVA_CHECKSUM_INVALID', severity: 'HIGH', rule: 'France TVA Key / SIREN Luhn (BT-31)',
+        message: `Seller French Intra-EU VAT "${sellerVat}" failed checksum: ${vatCheck.reason}`,
+        fix: 'Verify Seller FR TVA key ((12 + 3 * (SIREN % 97)) % 97) and 9-digit SIREN Luhn mod 10.',
+      });
+    }
+    if (sellerLegalId && !legalCheck.valid) {
+      findings.push({
+        id: 'FR_SELLER_SIREN_INVALID', severity: 'HIGH', rule: 'France Seller SIREN/SIRET (BT-30)',
+        message: `Seller legal identifier (BT-30) "${sellerLegalId}" failed INSEE validation: ${legalCheck.reason}`,
+        fix: 'Provide a valid 9-digit SIREN or 14-digit SIRET (schemeID="0002") for Seller.',
+      });
+    }
+    if (!sellerLegalId && (!vatCheck || !vatCheck.valid)) {
+      findings.push({
+        id: 'FR_SELLER_SIREN_INVALID', severity: 'HIGH', rule: 'France Seller SIREN/TVA (BT-30 / BT-31)',
+        message: 'Seller must carry a valid French 9-digit SIREN / 14-digit SIRET (BT-30) or valid 13-char FR Intra-EU VAT (BT-31).',
+        fix: 'Include <ram:SpecifiedLegalOrganization><ram:ID schemeID="0002">732829320</ram:ID></ram:SpecifiedLegalOrganization> and valid FR TVA.',
+      });
+    }
+    if (vatCheck?.valid && legalCheck?.valid && vatCheck.siren !== legalCheck.siren) {
+      findings.push({
+        id: 'FR_SELLER_SIREN_TVA_MISMATCH', severity: 'HIGH', rule: 'France Seller SIREN vs FR TVA',
+        message: `Seller SIREN "${legalCheck.siren}" (BT-30) does not match SIREN "${vatCheck.siren}" embedded in FR VAT "${sellerVat}" (BT-31).`,
+        fix: 'Ensure Seller SpecifiedLegalOrganization/ID and FR VAT number reference the same 9-digit SIREN.',
+      });
+    }
+
+    const buyerSirenRaw = eu.syntax === 'UBL_2_1'
+      ? (nodes.find((n) => n.path.startsWith('Invoice/AccountingCustomerParty/') && n.path.endsWith('/PartyLegalEntity/CompanyID') && n.text)?.text?.trim() ||
+         nodes.find((n) => n.path.startsWith('Invoice/AccountingCustomerParty/') && n.local === 'CompanyID' && n.text)?.text?.trim() || '')
+      : (nodes.find((n) => n.path.includes('/BuyerTradeParty/') && n.path.endsWith('/SpecifiedLegalOrganization/ID') && n.text)?.text?.trim() || '');
+    const buyerCheck = buyerSirenRaw ? validateFrenchSirenSiret(buyerSirenRaw) : null;
+
+    if (!buyerSirenRaw || !buyerCheck.valid) {
+      findings.push({
+        id: 'FR_DGFIP_2026_BUYER_SIREN_MISSING', severity: 'HIGH', rule: 'DGFiP Sept 2026 Reform — BT-47 Buyer SIREN',
+        message: buyerSirenRaw
+          ? `Buyer legal identifier BT-47 "${buyerSirenRaw}" failed INSEE SIREN/SIRET check: ${buyerCheck.reason}`
+          : 'Missing mandatory B2B Buyer SIREN (BT-47) required by French DGFiP Sept 2026 PPF / PDP e-invoicing mandate.',
+        fix: eu.syntax === 'UBL_2_1'
+          ? 'Add <cac:PartyLegalEntity><cbc:RegistrationName>...</cbc:RegistrationName><cbc:CompanyID schemeID="0002">552100554</cbc:CompanyID></cac:PartyLegalEntity> under AccountingCustomerParty.'
+          : 'Add <ram:SpecifiedLegalOrganization><ram:ID schemeID="0002">552100554</ram:ID></ram:SpecifiedLegalOrganization> inside <ram:BuyerTradeParty>.',
+      });
+    }
+
+    const primaryTaxId = sellerVat || sellerLegalId || null;
+    const taxIdValid = Boolean(
+      (vatCheck?.valid || legalCheck?.valid) &&
+      (!sellerVat || !/^FR/i.test(sellerVat) || vatCheck?.valid) &&
+      (!sellerLegalId || legalCheck?.valid) &&
+      !findings.some((f) => f.id === 'BT_31_SELLER_VAT_INVALID' || f.id === 'FR_SELLER_SIREN_TVA_MISMATCH')
+    );
+
+    return finalizeGlobalResult({
+      country: 'FR',
+      format: 'FACTUR_X_FR_2026',
+      invoiceId: eu.invoiceId,
+      currency: eu.currency,
+      taxId: primaryTaxId,
+      taxIdValid,
+      totals: eu.totals,
+      findings,
+    });
+  }
+
+  // --- SOUTH KOREA: NTS Standard e-Tax Invoice (국세청 전자세금계산서) & 사업자등록번호 ---
+  if (detected === 'KR') {
+    const findings = [];
+    if (rootLocal !== 'TaxInvoice') {
+      findings.push({
+        id: 'KR_ETAX_ROOT_INVALID', severity: 'CRITICAL', rule: 'Korea NTS e-Tax Invoice Schema',
+        message: `Expected Korean NTS e-Tax Invoice root element <TaxInvoice>, found <${rootLocal}>.`,
+        fix: 'Generate NIPA/NTS standard e-Tax Invoice XML with <TaxInvoice> root element.',
+      });
+      return finalizeGlobalResult({ country: 'KR', format: 'KR_NTS_ETAX_INVOICE', findings });
+    }
+
+    const issueId =
+      firstEnding('TaxInvoiceDocument/IssueID')?.text?.trim() ||
+      firstExact('TaxInvoice/IssueID')?.text?.trim() ||
+      firstEnding('/IssueID')?.text?.trim() || null;
+    if (!issueId) {
+      findings.push({
+        id: 'KR_ETAX_ISSUE_ID_MISSING', severity: 'CRITICAL', rule: 'TaxInvoiceDocument/IssueID (승인번호)',
+        message: 'Missing mandatory e-Tax Invoice approval/issue ID (<IssueID>).',
+        fix: 'Provide the 24-digit NTS approval number in <TaxInvoiceDocument><IssueID>202612204100000100000842</IssueID>.',
+      });
+    }
+
+    const rawIssueDt =
+      firstEnding('TaxInvoiceDocument/IssueDateTime')?.text?.trim() ||
+      firstExact('TaxInvoice/IssueDateTime')?.text?.trim() ||
+      firstEnding('/IssueDateTime')?.text?.trim() || '';
+    const dmCompact = rawIssueDt.match(/^(\d{4})(\d{2})(\d{2})(?:\d{6})?$/);
+    const dmIso = rawIssueDt.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
+    const dm = dmCompact || dmIso;
+    if (!dm || !isValidCalendarDate(dm[1], dm[2], dm[3])) {
+      findings.push({
+        id: 'KR_ETAX_ISSUE_DATE_INVALID', severity: 'CRITICAL', rule: 'TaxInvoiceDocument/IssueDateTime (작성일자)',
+        message: `Missing or invalid <IssueDateTime> "${rawIssueDt}" (expected YYYYMMDD or YYYY-MM-DD).`,
+        fix: 'Set <TaxInvoiceDocument><IssueDateTime>20261220</IssueDateTime> as an 8-digit calendar date.',
+      });
+    }
+
+    const supplierBrnRaw =
+      nodes.find((n) => n.path.includes('InvoicerParty/') && (n.path.endsWith('InvoicerParty/ID') || n.local === 'TaxRegistrationID') && n.text)?.text?.trim() || '';
+    const supplierCheck = validateKoreanBrn(supplierBrnRaw);
+    if (!supplierBrnRaw || !supplierCheck.valid) {
+      findings.push({
+        id: 'KR_INVOICER_BRN_INVALID', severity: 'CRITICAL', rule: 'InvoicerParty 사업자등록번호 Checksum',
+        message: supplierBrnRaw
+          ? `Supplier (공급자) BRN "${supplierBrnRaw}" failed NTS checksum: ${supplierCheck.reason}`
+          : 'Missing mandatory Supplier (공급자) Business Registration Number (<InvoicerParty><ID>).',
+        fix: 'Provide a valid 10-digit Korean 사업자등록번호 in <InvoicerParty><ID>1248100998</ID>.',
+      });
+    }
+
+    const hasInvoicee = nodes.some((n) => n.local === 'InvoiceeParty');
+    const buyerTypeCode = nodes.find((n) => n.path.includes('InvoiceeParty/') && n.local === 'TypeCode' && n.text)?.text?.trim() || '';
+    const buyerBrnRaw =
+      nodes.find((n) => n.path.includes('InvoiceeParty/') && (n.path.endsWith('InvoiceeParty/ID') || n.local === 'TaxRegistrationID') && n.text)?.text?.trim() || '';
+    const buyerDigits = buyerBrnRaw.replace(/[\s-]/g, '');
+    if (!hasInvoicee) {
+      findings.push({
+        id: 'KR_INVOICEE_MISSING', severity: 'CRITICAL', rule: 'InvoiceeParty (공급받는자)',
+        message: 'Missing mandatory Buyer section (<InvoiceeParty>).',
+        fix: 'Include <InvoiceeParty> with <ID>, <TypeCode> (01=사업자, 02=개인, 03=외국인), and <Name>.',
+      });
+    } else if (buyerTypeCode === '01' || /^\d{10}$/.test(buyerDigits) || (!buyerTypeCode && buyerBrnRaw)) {
+      const buyerCheck = validateKoreanBrn(buyerBrnRaw);
+      if (!buyerBrnRaw || !buyerCheck.valid) {
+        findings.push({
+          id: 'KR_INVOICEE_BRN_INVALID', severity: 'HIGH', rule: 'InvoiceeParty 사업자등록번호 Checksum',
+          message: buyerBrnRaw
+            ? `Buyer (공급받는자) BRN "${buyerBrnRaw}" failed NTS checksum: ${buyerCheck.reason}`
+            : 'Missing B2B Buyer (공급받는자) 10-digit 사업자등록번호 in <InvoiceeParty><ID>.',
+          fix: 'Provide a valid 10-digit buyer 사업자등록번호 or set <TypeCode>02</TypeCode> for B2C individual recipients.',
+        });
+      }
+    }
+
+    const chargeTotal = parseOptionalAmount(nodes.find((n) => n.local === 'ChargeTotalAmount' && n.text)?.text);
+    const taxTotal = parseOptionalAmount(nodes.find((n) => n.local === 'TaxTotalAmount' && n.text)?.text);
+    const grandTotal = parseOptionalAmount(nodes.find((n) => n.local === 'GrandTotalAmount' && n.text)?.text);
+    if (chargeTotal === null || Number.isNaN(chargeTotal) || grandTotal === null || Number.isNaN(grandTotal)) {
+      findings.push({
+        id: 'KR_ETAX_TOTALS_MISSING', severity: 'CRITICAL', rule: 'SpecifiedMonetarySummation (합계금액)',
+        message: 'Missing <ChargeTotalAmount> (공급가액) or <GrandTotalAmount> (총액) in <SpecifiedMonetarySummation>.',
+        fix: 'Include <ChargeTotalAmount>, <TaxTotalAmount>, and <GrandTotalAmount> inside <SpecifiedMonetarySummation>.',
+      });
+    } else {
+      const effectiveTax = taxTotal !== null && !Number.isNaN(taxTotal) ? taxTotal : 0;
+      if (Number.isNaN(taxTotal) || Math.abs((chargeTotal + effectiveTax) - grandTotal) > 1.0) {
+        findings.push({
+          id: 'KR_ETAX_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'NTS 합계금액 검증 (공급가액 + 세액 = 총액)',
+          message: `ChargeTotalAmount (${chargeTotal}) + TaxTotalAmount (${effectiveTax}) != GrandTotalAmount (${grandTotal}) within ±1 KRW.`,
+          fix: 'Ensure GrandTotalAmount equals ChargeTotalAmount (공급가액) + TaxTotalAmount (세액) within 1 KRW.',
+        });
+      }
+    }
+
+    const currency = firstEnding('/CurrencyCode')?.text?.trim().toUpperCase() || 'KRW';
+    return finalizeGlobalResult({
+      country: 'KR',
+      format: 'KR_NTS_ETAX_INVOICE',
+      invoiceId: issueId,
+      currency,
+      taxId: supplierCheck.valid ? supplierCheck.normalized : (supplierBrnRaw || null),
+      taxIdValid: supplierCheck.valid,
+      totals: { taxExclusive: chargeTotal, taxAmount: taxTotal, taxInclusive: grandTotal },
       findings,
     });
   }

@@ -3,7 +3,7 @@
 export const SITE = {
   origin: 'https://pricegate-tools.leijiexuray.workers.dev',
   name: 'PriceGate Edge Tools',
-  lastmod: '2026-12-18',
+  lastmod: '2026-12-20',
 };
 
 export const INDEXNOW_KEY = '7f3c9a1e5b2d4c8f9a6e0b1d3c5f7a92';
@@ -651,6 +651,80 @@ export const GUIDES = [
       ['1. Data de emissão dhEmi sem offset UTC e versão incorreta', '<p>O atributo <code>versao="4.00"</code> em <code>&lt;infNFe&gt;</code> é obrigatório, e o campo <code>&lt;dhEmi&gt;</code> exige formato ISO-8601 completo com fuso horário (por exemplo, <code>2026-12-18T14:30:00-03:00</code>). Datas sem horário ou sem fuso falham na validação de schema.</p>'],
       ['2. Divergência entre itens det/imposto e totalizadores ICMSTot / IBSCBSTot', '<p>Garanta que <code>&lt;ICMSTot&gt;&lt;vNF&gt;</code> esteja preenchido com duas casas decimais e que os valores de <code>&lt;vCBS&gt;</code> e <code>&lt;vIBS&gt;</code> nos itens batam com o bloco <code>&lt;IBSCBSTot&gt;</code>.</p>'],
       ['3. Automatize no pipeline CI/CD, n8n ou servidor MCP', '<p>Execute testes automatizados antes de assinar o XML com certificado A1 usando o <a href="/global-einvoice">validador online gratuito</a>, nosso servidor MCP remoto em <code>/mcp</code>, ou o <a href="https://leijiexura.gumroad.com/l/ptrflj">pacote de automação n8n</a>.</p>'],
+    ],
+  },
+  // --- French (lang: 'fr') — 3 Guides ---
+  {
+    slug: 'factur-x-2026-validateur-xml-gratuit-siren-siret',
+    lang: 'fr',
+    title: 'Réforme Facturation Électronique Septembre 2026 : Validateur XML Factur-X 1.07.2 & SIREN Acheteur (BT-47)',
+    description: 'Vérifiez gratuitement vos fichiers XML Factur-X 1.07.2 / EN 16931 CII avant envoi sur Chorus Pro, le PPF ou une PDP : contrôle SIREN acheteur BT-47, Luhn SIRET, clé TVA et arrondis BR-CO-15.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Pourquoi les factures Factur-X seront rejetées dès septembre 2026', '<p>Avec l’entrée en vigueur de la <strong>réforme de la facturation électronique B2B en France (septembre 2026 pour la réception obligatoire et l’émission grandes entreprises / ETI)</strong>, les plateformes de dématérialisation partenaires (<strong>PDP</strong>) et le Portail Public de Facturation (<strong>PPF / Chorus Pro</strong>) imposent des contrôles bloquants sur la norme <strong>EN 16931 / Factur-X 1.07.2</strong>.</p>'],
+      ['Mentions XML obligatoires : BT-47 SIREN Acheteur, BT-30 Vendeur et BR-CO-15', '<p>Contrairement aux factures PDF classiques, le flux XML CII (<code>rsm:CrossIndustryInvoice</code>) doit obligatoirement inclure le <strong>numéro SIREN à 9 chiffres de l’acheteur (BT-47, schemeID="0002")</strong> dans <code>BuyerTradeParty/SpecifiedLegalOrganization/ID</code>, une clé de TVA intracommunautaire valide et une égalité stricte au centime près sur <code>BR-CO-15</code> (Total HT + TVA = Total TTC).</p>'],
+      ['Validation 100% conforme RGPD en moins de 2 ms', '<p>Testez vos flux XML avec le preset français sur le <a href="/global-einvoice">Validateur Factur-X 2026 &amp; SIREN/SIRET</a> ou automatisez vos contrôles hors-ligne via le <a href="https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack">Pack Pro CLI &amp; n8n</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'algorithme-luhn-siren-siret-numero-tva-france',
+    lang: 'fr',
+    title: 'Algorithme de Validation SIREN, SIRET (Luhn + Exception La Poste) et Clé TVA Intracommunautaire France',
+    description: 'Implémentation complète en JavaScript / TypeScript de la validation INSEE des numéros SIREN (9 chiffres), SIRET (14 chiffres, cas particulier La Poste 356000000) et clé TVA française Modulo 97.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Formule Luhn pour SIREN (9 chiffres) et SIRET (14 chiffres)', '<p>Un numéro <strong>SIREN</strong> valide comporte 9 chiffres vérifiant la formule de <strong>Luhn modulo 10</strong>. Un <strong>SIRET</strong> comporte 14 chiffres (SIREN + NIC à 5 chiffres) devant vérifier Luhn sur les 9 premiers chiffres <em>et</em> sur les 14 chiffres, à l’exception historique de <strong>La Poste (SIREN <code>356000000</code>)</strong> dont la somme simple des 14 chiffres doit être un multiple de 5 :</p><pre>// Clé TVA Intracommunautaire FR :\nconst cleTva = (12 + 3 * (Number(siren) % 97)) % 97;\n// Numéro complet : "FR" + String(cleTva).padStart(2, "0") + siren</pre>'],
+      ['Éviter les incohérences entre SIREN (BT-30) et TVA (BT-31)', '<p>Une erreur fréquente dans les ERP consiste à renseigner le SIRET ou un ancien SIREN dans <code>SpecifiedLegalOrganization/ID</code> tout en émettant un numéro de TVA <code>FRxx...</code> rattaché à une autre entité juridique.</p>'],
+      ['Vérifiez vos numéros SIREN, SIRET et TVA en un clic', '<p>Collez un numéro SIREN/SIRET/TVA ou un fichier Factur-X complet dans le <a href="/global-einvoice">Validateur Global E-Invoice &amp; SIREN</a>.</p>'],
+    ],
+  },
+  {
+    slug: 'audit-securite-supabase-rls-postgresql-zero-downtime-fr',
+    lang: 'fr',
+    title: 'Audit Sécurité Supabase RLS, Webhooks Stripe & Migrations PostgreSQL Sans Interruption (Serveur MCP Gratuit)',
+    description: 'Comment bloquer les failles Row Level Security (RLS), les clés service_role exposées et les verrous PostgreSQL ACCESS EXCLUSIVE directement depuis Claude Code, Cursor ou GitHub Actions.',
+    tool: '/vibe',
+    sections: [
+      ['Les 3 failles critiques des applications Next.js + Supabase en production', '<p>Les applications générées par IA oublient régulièrement d’activer <code>ENABLE ROW LEVEL SECURITY</code>, utilisent des politiques permissives <code>USING (true)</code> sur des tables utilisateurs, ou parshent le JSON d’un webhook Stripe/Creem avant de vérifier la signature HMAC sur le corps brut.</p>'],
+      ['Connexion en 1 seconde à Claude Code & Cursor (MCP sans clé API)', '<pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre><p>Ce serveur MCP distant gratuit expose 7 outils déterministes : audit de sécurité Supabase RLS, détection des verrous PostgreSQL, diff OpenAPI 3.x et validation Factur-X 2026.</p>'],
+      ['Scannez votre code SQL et TypeScript gratuitement', '<p>Analysez vos routes Next.js et migrations SQL dans le <a href="/vibe">Scanner de Sécurité Supabase RLS</a> et le <a href="/sql">Vérificateur de Verrous PostgreSQL</a>.</p>'],
+    ],
+  },
+  // --- Korean (lang: 'ko') — 3 Guides ---
+  {
+    slug: 'korean-business-registration-number-checksum-etax-xml',
+    lang: 'ko',
+    title: '국세청 사업자등록번호 유효성 검증 알고리즘 및 전자세금계산서(TaxInvoice) XML 사전 검증 가이드',
+    description: '가중치 [1,3,7,1,3,7,1,3,5] 모듈러 10 기반 10자리 사업자등록번호 체크섬 공식과 국세청 표준 전자세금계산서 XML 필수 항목(승인번호, 공급가액+세액 합계) 무료 검증 방법.',
+    tool: '/global-einvoice',
+    sections: [
+      ['10자리 사업자등록번호 체크섬(Checksum) 계산 공식', '<p>대한민국 <strong>사업자등록번호(10자리, <code>NNN-NN-NNNNN</code>)</strong>는 앞 9자리 숫자에 가중치 <code>[1, 3, 7, 1, 3, 7, 1, 3, 5]</code>를 곱해 합산한 뒤, 9번째 숫자와 5를 곱한 값의 십의 자리(<code>Math.floor((d[8] * 5) / 10)</code>)를 추가로 더하여 검증 번호를 산출합니다:</p><pre>const weights = [1, 3, 7, 1, 3, 7, 1, 3, 5];\nlet sum = Math.floor((digits[8] * 5) / 10);\nfor (let i = 0; i &lt; 9; i++) sum += digits[i] * weights[i];\nconst checkDigit = (10 - (sum % 10)) % 10;</pre>'],
+      ['국세청 표준 전자세금계산서(TaxInvoice) XML 필수 검증 포인트', '<p>전자세금계산서 전송 전 <code>&lt;IssueID&gt;</code>(24자리 승인번호), <code>&lt;IssueDateTime&gt;</code>(작성일자), 공급자(<code>InvoicerParty</code>) 및 공급받는자(<code>InvoiceeParty</code>) 사업자등록번호 유효성, 그리고 <code>ChargeTotalAmount(공급가액) + TaxTotalAmount(세액) = GrandTotalAmount(총액)</code> 정합성을 반드시 확인해야 반송 오류와 가산세를 예방할 수 있습니다.</p>'],
+      ['브라우저에서 2ms 만에 무료로 검증하기', '<p>파일 업로드 없이 즉시 실행되는 <a href="/global-einvoice">글로벌 전자세금계산서 &amp; 사업자등록번호 검증기</a>에서 XML 또는 사업자번호를 바로 테스트해 보세요.</p>'],
+    ],
+  },
+  {
+    slug: 'claude-code-free-remote-mcp-server-korea-devsecops',
+    lang: 'ko',
+    title: 'API 키 없이 1초 연결하는 클로드 코드(Claude Code) 무료 원격 MCP 서버 — PostgreSQL 무중단 락 & Supabase RLS 감사',
+    description: '회원가입이나 API 키 없이 터미널 명령어 한 줄로 Claude Code와 Cursor에 7종 프로덕션 보안·DB 마이그레이션·세금계산서 검증 도구를 연결하는 방법.',
+    tool: '/sql',
+    sections: [
+      ['명령어 한 줄로 Claude Code 원격 MCP 즉시 등록', '<p>공식 Anthropic MCP Registry에 등재된 PriceGate Edge MCP 서버는 별도의 토큰 발급이나 로컬 패키지 설치 없이 Streamable HTTP로 즉시 동작합니다:</p><pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre>'],
+      ['운영 장애를 막아주는 7가지 결정론적 엔지니어링 게이트', '<p>AI 에이전트가 작성한 SQL 마이그레이션에서 운영 테이블을 멈추게 하는 <code>CREATE INDEX</code>(<code>CONCURRENTLY</code> 누락)나 <code>ALTER COLUMN TYPE</code> 풀 테이블 리라이트를 자동 감지하여 무중단 SQL로 재작성해 주며, Supabase RLS 누락과 OpenAPI 호환성 깨짐까지 사전 차단합니다.</p>'],
+      ['웹 플레이그라운드와 CI/CD 자동화 키트', '<p><a href="/sql">PostgreSQL 마이그레이션 락 검사기</a>와 <a href="/vibe">Supabase RLS 보안 스캐너</a>를 무료로 체험하거나 <a href="https://leijiexura.gumroad.com/l/czrwen">GitHub Actions CI Pro Kit</a>로 배포 파이프라인을 자동화하세요.</p>'],
+    ],
+  },
+  {
+    slug: 'us-hts-tariff-301-232-calculator-korea-export',
+    lang: 'ko',
+    title: '대미 수출·아마존 셀러를 위한 미국 HTS 관세(232조 철강·알루미늄, 301조, MPF, HMF) 무료 계산 가이드',
+    description: '미국 세관(CBP) 통관 시 기본 관세(MFN) 외에 누적 부과되는 무역확장법 232조, 통관수수료(MPF 상·하한), 항만유지세(HMF) 및 IEEPA 관세 리스크를 정확히 산출하는 방법.',
+    tool: '/hts',
+    sections: [
+      ['미국 수입 관세가 단순 세율표보다 높게 나오는 이유', '<p>미국 통관 시 실제 랜디드 코스트(Landed Cost)에는 기본 MFN 세율뿐만 아니라 철강·알루미늄 파생제품에 대한 <strong>무역확장법 232조(25%)</strong>, 원산지별 추가 관세, <strong>물품취급수수료(MPF, 0.3464% · 최소/최대 한도 적용)</strong>, 해상 운송 시 <strong>항만유지세(HMF, 0.125%)</strong>가 복합적으로 합산됩니다.</p>'],
+      ['해상(Ocean) vs 항공(Air) 운송 시 수수료 차이', '<p>항공 화물은 HMF(0.125%)가 면제되지만 정식 통관(Formal Entry) 대상인 경우 MPF 최저·최고 한도가 동일하게 적용되므로 견적 단계에서 정확한 시뮬레이션이 필수입니다.</p>'],
+      ['HTS 코드 입력만으로 2ms 만에 총 관세 산출', '<p><a href="/hts">미국 HTS 누적 관세 &amp; 랜디드 코스트 계산기</a>에서 원산지(<code>KR</code>, <code>CN</code> 등)와 송장 금액을 입력해 총 예상 세액을 무료로 확인하세요.</p>'],
     ],
   },
 ];
