@@ -46,7 +46,13 @@ test('MCP initialize handshake, notifications/initialized 202, and SSE GET 405 c
   assert.equal(wellKnown.status, 200);
   const wkJson = await wellKnown.json();
   assert.equal(wkJson.authentication, 'none');
+  assert.equal(wkJson.version, '1.2.0');
   assert.equal(wkJson.tools.length, 7);
+
+  const iconRes = await app.fetch(new Request(`${BASE}/icon.svg`));
+  assert.equal(iconRes.status, 200);
+  assert.match(iconRes.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(await iconRes.text(), /<svg/);
 
   const llmsTxt = await app.fetch(new Request(`${BASE}/llms.txt`));
   assert.equal(llmsTxt.status, 200);
@@ -182,7 +188,9 @@ test('Official MCP Registry server.json and GitHub OIDC publish-mcp.yml conform 
   assert.equal(serverJson.title, 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP');
   assert.ok(serverJson.title.length >= 1 && serverJson.title.length <= 100);
   assert.ok(serverJson.description.length >= 1 && serverJson.description.length <= 100);
-  assert.equal(serverJson.version, '1.1.0');
+  assert.equal(serverJson.version, '1.2.0');
+  assert.ok(Array.isArray(serverJson.icons) && serverJson.icons.length === 1);
+  assert.equal(serverJson.icons[0].src, 'https://pricegate-tools.leijiexuray.workers.dev/icon.svg');
   assert.equal(serverJson.repository.url, 'https://github.com/leijiexuray-art/pricegate-tools');
   assert.equal(serverJson.repository.source, 'github');
   assert.equal(serverJson.remotes.length, 1);

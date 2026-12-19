@@ -19,10 +19,10 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 54 indexed URLs (home, 7 tools, guides index and 45 guides)', async () => {
-  assert.equal(SITE.lastmod, '2026-12-18');
-  assert.equal(GUIDES.length, 45);
-  assert.equal(allUrls().length, 54);
+test('sitemap.xml lists all 60 indexed URLs (home, 7 tools, guides index and 51 guides)', async () => {
+  assert.equal(SITE.lastmod, '2026-12-20');
+  assert.equal(GUIDES.length, 51);
+  assert.equal(allUrls().length, 60);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
@@ -31,7 +31,7 @@ test('sitemap.xml lists all 54 indexed URLs (home, 7 tools, guides index and 45 
   for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 54);
+  assert.equal((xml.match(/<url>/g) || []).length, 60);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
@@ -56,7 +56,7 @@ test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ
   }
 });
 
-test('guides index and all 45 expected guide slugs (including 15 native DE/PL/AR/JA/PT guides) render with localized <html lang dir> and TechArticle JSON-LD', async () => {
+test('guides index and all 51 expected guide slugs (including 21 native DE/PL/AR/JA/PT/FR/KO guides) render with localized <html lang dir> and TechArticle JSON-LD', async () => {
   const expectedSlugs = [
     'section-301-tariff-calculator-china-imports',
     'mpf-hmf-customs-fees-explained',
@@ -103,10 +103,16 @@ test('guides index and all 45 expected guide slugs (including 15 native DE/PL/AR
     'nfe-4-00-reforma-tributaria-ibs-cbs-nt-2025-002-guia',
     'algoritmo-validacao-cnpj-modulo-11-nfe-xml',
     'erros-rejeicao-sefaz-nfe-ibscbs-2026-como-corrigir',
+    'factur-x-2026-validateur-xml-gratuit-siren-siret',
+    'algorithme-luhn-siren-siret-numero-tva-france',
+    'audit-securite-supabase-rls-postgresql-zero-downtime-fr',
+    'korean-business-registration-number-checksum-etax-xml',
+    'claude-code-free-remote-mcp-server-korea-devsecops',
+    'us-hts-tariff-301-232-calculator-korea-export',
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
 
-  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt']) {
+  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt', 'fr', 'ko']) {
     assert.equal(GUIDES.filter((g) => g.lang === lang).length, 3, `expected 3 guides for lang=${lang}`);
   }
 

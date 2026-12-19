@@ -11,6 +11,8 @@ import {
   validatePolishNip,
   validateJapanTNumber,
   validateBrazilCnpj,
+  validateFrenchSirenSiret,
+  validateKoreanBrn,
   decodeZatcaQrBase64,
 } from '../src/engines.js';
 import worker from '../src/worker.js';
@@ -827,4 +829,55 @@ test('Worker error handling: 400 invalid JSON, 405 wrong method, 404 unknown rou
 
   const notFound = await worker.fetch(new Request(`${BASE}/does-not-exist`));
   assert.equal(notFound.status, 404);
+});
+
+test('France Factur-X 2026 (BT-47 Buyer SIREN, SIRET, La Poste 356000000, FR TVA), Korea NTS e-Tax & BRN, and Brazil Alphanumeric CNPJ', () => {
+  // 1. France SIREN / SIRET / La Poste / FR TVA
+  assert.equal(validateFrenchSirenSiret('732 829 320').valid, true);
+  assert.equal(validateFrenchSirenSiret('732 829 320').type, 'SIREN');
+  assert.equal(validateFrenchSirenSiret('73282932000074').valid, true);
+  assert.equal(validateFrenchSirenSiret('73282932000074').type, 'SIRET');
+  assert.equal(validateFrenchSirenSiret('35600000000048').valid, true); // La Poste mod-5 exception
+  assert.equal(validateFrenchSirenSiret('FR44732829320').valid, true);
+  assert.equal(validateFrenchSirenSiret('FR99732829320').valid, false);
+
+  // Factur-X 2026 missing BT-47 Buyer SIREN
+  const frMissingBuyerSiren = `<rsm:CrossIndustryInvoice xmlns:rsm="urn:rsm" xmlns:ram="urn:ram" xmlns:udt="urn:udt">
+    <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:en16931</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
+    <rsm:ExchangedDocument><ram:ID>FX-2026-1</ram:ID><ram:IssueDateTime><udt:DateTimeString format="102">20261220</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+    <rsm:SupplyChainTradeTransaction>
+      <ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument></ram:IncludedSupplyChainTradeLineItem>
+      <ram:ApplicableHeaderTradeAgreement>
+        <ram:SellerTradeParty><ram:Name>Paris Cloud SAS</ram:Name><ram:SpecifiedLegalOrganization><ram:ID schemeID="0002">732829320</ram:ID></ram:SpecifiedLegalOrganization><ram:PostalTradeAddress><ram:CountryID>FR</ram:CountryID></ram:PostalTradeAddress><ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">FR44732829320</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty>
+        <ram:BuyerTradeParty><ram:Name>Lyon Client SA</ram:Name><ram:PostalTradeAddress><ram:CountryID>FR</ram:CountryID></ram:PostalTradeAddress></ram:BuyerTradeParty>
+      </ram:ApplicableHeaderTradeAgreement>
+      <ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>100.00</ram:LineTotalAmount><ram:TaxBasisTotalAmount>100.00</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">20.00</ram:TaxTotalAmount><ram:GrandTotalAmount>120.00</ram:GrandTotalAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement>
+    </rsm:SupplyChainTradeTransaction>
+  </rsm:CrossIndustryInvoice>`;
+  const frRes = validateGlobalEInvoice({ xml: frMissingBuyerSiren });
+  assert.equal(frRes.country, 'FR');
+  assert.equal(frRes.valid, false);
+  assert.ok(frRes.findings.some((f) => f.id === 'FR_DGFIP_2026_BUYER_SIREN_MISSING'));
+
+  // 2. South Korea 사업자등록번호 & NTS <TaxInvoice>
+  assert.equal(validateKoreanBrn('124-81-00998').valid, true);
+  assert.equal(validateKoreanBrn('124-81-00999').valid, false);
+  const krXml = `<TaxInvoice>
+    <TaxInvoiceDocument><IssueID>202612204100000100000842</IssueID><IssueDateTime>20261220</IssueDateTime></TaxInvoiceDocument>
+    <TaxInvoiceTradeSettlement>
+      <InvoicerParty><ID>1248100998</ID><Name>서울클라우드</Name></InvoicerParty>
+      <InvoiceeParty><ID>2208162517</ID><TypeCode>01</TypeCode><Name>판교테크</Name></InvoiceeParty>
+      <SpecifiedMonetarySummation><ChargeTotalAmount>1000000</ChargeTotalAmount><TaxTotalAmount>100000</TaxTotalAmount><GrandTotalAmount>1100000</GrandTotalAmount></SpecifiedMonetarySummation>
+    </TaxInvoiceTradeSettlement>
+  </TaxInvoice>`;
+  const krRes = validateGlobalEInvoice({ xml: krXml });
+  assert.equal(krRes.country, 'KR');
+  assert.equal(krRes.valid, true);
+  assert.equal(krRes.taxIdValid, true);
+
+  // 3. Brazil July 2026 Alphanumeric CNPJ (IN RFB 2.229/2024 official example 12.ABC.345/01DE-35)
+  assert.equal(validateBrazilCnpj('12.ABC.345/01DE-35').valid, true);
+  assert.equal(validateBrazilCnpj('12.ABC.345/01DE-99').valid, false);
+  assert.equal(validateGlobalEInvoice({ taxId: '12ABC34501DE35' }).country, 'BR');
+  assert.equal(validateGlobalEInvoice({ taxId: '12ABC34501DE35' }).valid, true);
 });
