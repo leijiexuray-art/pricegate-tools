@@ -18,7 +18,7 @@ Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API, Zero-Auth R
 | :--- | :--- | :--- |
 | **US HTS Duty & IEEPA Calculator** | [`/hts`](https://pricegate-tools.leijiexuray.workers.dev/hts) | Base MFN + China Section 301 + Steel/Aluminum Section 232 + MPF (`$32.71`–`$634.62`) + Ocean HMF (`0.125%`) + 2025–2026 IEEPA tariff refund review flags |
 | **ZUGFeRD & XRechnung → DATEV CSV** | [`/datev`](https://pricegate-tools.leijiexuray.workers.dev/datev) | Converts German UBL 2.1 (`<Invoice>`) & UN/CEFACT CII (`<CrossIndustryInvoice>`) e-invoices into authentic `EXTF;700;21;"Buchungsstapel"` CSV (`DDMM` Belegdatum, comma decimal `Umsatz`, 60-char `Buchungstext`, `BU-Schlüssel` `19%→9`, `7%→8`, SKR03/SKR04) |
-| **Global 2026–2027 E-Invoice & QR Validator** | [`/global-einvoice`](https://pricegate-tools.leijiexuray.workers.dev/global-einvoice) | Validates **Poland KSeF FA(3)** + 10-digit `NIP` Modulo-11, **Saudi ZATCA Phase 2** + `TLV Base64 QR` Decoder, **Japan Qualified Invoice (適格請求書)** + `T-Number` Modulo-9 & 8%/10% breakdown, and **Brazil NF-e 4.00 Reforma Tributária** `<IBSCBS>` + 14-digit `CNPJ` Modulo-11 |
+| **Global 2026–2027 E-Invoice & QR Validator** | [`/global-einvoice`](https://pricegate-tools.leijiexuray.workers.dev/global-einvoice) | Validates **Poland KSeF FA(3)** + 10-digit `NIP`, **Saudi ZATCA Phase 2** + `TLV Base64 QR` Decoder, **France Factur-X Sept 2026 (`BT-47` Buyer SIREN)** + `SIREN/SIRET/TVA`, **Korea NTS 전자세금계산서** + `사업자등록번호`, **Japan Qualified Invoice (適格請求書)** + `T-Number`, and **Brazil NF-e 4.00 Reforma Tributária** `<IBSCBS>` + Numeric/Alphanumeric `CNPJ` |
 | **EU Factur-X & Peppol EN 16931 Validator** | [`/einvoice`](https://pricegate-tools.leijiexuray.workers.dev/einvoice) | Validates both **UBL 2.1** (Peppol BIS Billing 3.0 / XRechnung UBL) and **UN/CEFACT CII** (Factur-X 1.0 / ZUGFeRD 2.x / XRechnung CII) XML against mandatory `BT-*` fields, EU VAT syntax, and `BR-CO-15` monetary totals |
 | **PostgreSQL Migration Lock Checker** | [`/sql`](https://pricegate-tools.leijiexuray.workers.dev/sql) | Non-concurrent `CREATE/DROP INDEX`, `ALTER COLUMN TYPE` table rewrites, `NOT NULL` table scans, `DROP/TRUNCATE`, unbounded `UPDATE/DELETE`, plus zero-downtime safe rewrite SQL |
 | **OpenAPI 3.x Breaking Diff & Security Gate** | [`/openapi`](https://pricegate-tools.leijiexuray.workers.dev/openapi) | Removed endpoints/methods, newly required query/path/header/cookie params, newly required `requestBody` properties, removed/narrowed `2xx` schemas, `security: []` auth regressions, `http://` / wildcard servers |
@@ -33,7 +33,7 @@ Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API, Zero-Auth R
 
 1. `calc_us_hts_duty` — Stacked US HTS MFN + Sec 301 + Sec 232 + MPF + HMF + IEEPA refund flag
 2. `convert_einvoice_to_datev_csv` — German XRechnung / ZUGFeRD XML → `EXTF;700;21;"Buchungsstapel"` CSV
-3. `validate_global_einvoice` — Poland KSeF FA(3) + NIP, Saudi ZATCA Phase 2 + TLV Base64 QR, Japan PINT-JP + T-Number, Brazil NF-e IBS/CBS + CNPJ
+3. `validate_global_einvoice` — Poland KSeF FA(3) + NIP, Saudi ZATCA Phase 2 + TLV Base64 QR, France Factur-X 2026 + SIREN/SIRET/TVA, South Korea NTS 전자세금계산서 + 사업자등록번호, Japan PINT-JP + T-Number, Brazil NF-e IBS/CBS + Alphanumeric CNPJ
 4. `validate_eu_einvoice` — EU EN 16931 Peppol BIS 3.0 UBL 2.1 & Factur-X / ZUGFeRD CII XML validator
 5. `audit_postgres_migration` — PostgreSQL lock-risk auditor & zero-downtime safe SQL generator
 6. `diff_openapi_contract` — OpenAPI 3.0/3.1 breaking contract & security regression gate
@@ -208,9 +208,13 @@ Browse all 45 guides at [`https://pricegate-tools.leijiexuray.workers.dev/guides
 - **PriceGate Apify Store Actors**: [apify.com/pricegate](https://apify.com/pricegate) (bulk HTS catalog auditing, batch Factur-X/Peppol XML validation, and repository-wide CI scans)
 
 ### Downloadable Engineering & Automation Pro Kits
+- **Free 2026 AI Token-Diet & $1,500+ Developer Credits Starter Kit ($0+)**: [leijiexura.gumroad.com/l/tlqym](https://leijiexura.gumroad.com/l/tlqym) — Automated savings checklist CLI, token-diet `CLAUDE.md`, and Supabase RLS launch checklist.
 - **VibeGate Launch Security Kit ($19)**: [leijiexura.gumroad.com/l/fmvdpx](https://leijiexura.gumroad.com/l/fmvdpx) — Local repo scanner CLI, production `.cursorrules`, multi-tenant Supabase RLS SQL templates, raw-body Stripe/Creem webhook handlers, and 25-point launch checklist.
+- **Global E-Invoice & DATEV / KSeF / ZATCA Automation Pro Pack ($29)**: [leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack](https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack) — 100% air-gapped offline CLI + 3 n8n workflows for DATEV EXTF CSV, Poland KSeF FA(3), Saudi ZATCA Phase 2 TLV QR, France Factur-X, Japan T-Number, and Brazil NF-e IBS/CBS.
 - **Cross-Border Tariff & EU E-Invoice n8n Automation Pack ($29)**: [leijiexura.gumroad.com/l/ptrflj](https://leijiexura.gumroad.com/l/ptrflj) — Import-ready n8n workflows, 10-SKU test CSV, Factur-X/Peppol compliance pipelines, and Apify MCP config.
 - **PostgreSQL Lock-Gate & OpenAPI CI Pro Kit ($29)**: [leijiexura.gumroad.com/l/czrwen](https://leijiexura.gumroad.com/l/czrwen) — Production GitHub Actions workflows, pre-commit hooks, strict OpenAPI contract gates, and 12 zero-downtime PostgreSQL rewrite templates.
+- **Global Viral Short-Video Clone & 7-Language RTL/CJK Ad Studio Kit ($39)**: [leijiexura.gumroad.com/l/ynpiw](https://leijiexura.gumroad.com/l/ynpiw) — Zero-API-cost 1080×1920 localized vertical video factory (Arabic/Hebrew RTL, Japanese, Korean, German, French, Polish, Portuguese, English) + Hypit SVML templates.
+- **PriceGate All-Access 5-in-1 Agency & Engineering Bundle ($59 — Save $86)**: [leijiexura.gumroad.com/l/pricegate-all-access-bundle](https://leijiexura.gumroad.com/l/pricegate-all-access-bundle) — Complete access to all 5 commercial Pro Kits.
 
 ---
 
