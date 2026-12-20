@@ -1,6 +1,7 @@
 # PriceGate Edge Tools (`pricegate-tools`)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/leijiexuray-art/pricegate-tools)
+[![PriceGate MCP connector](https://glama.ai/mcp/connectors/io.github.leijiexuray-art/pricegate-tools/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.leijiexuray-art/pricegate-tools)
 
 Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API, Zero-Auth Remote MCP Server, & Free Worldwide Compliance, Accounting + DevSecOps Suite.
 
