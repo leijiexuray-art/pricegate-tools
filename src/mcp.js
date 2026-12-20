@@ -117,9 +117,9 @@ export const MCP_TOOLS = [
       additionalProperties: false,
       properties: {
         xml: { type: 'string', description: 'E-invoice XML payload (Poland KSeF <Faktura>, Saudi ZATCA <Invoice>, France Factur-X <CrossIndustryInvoice>, Italy <FatturaElettronica>, Spain VeriFactu <RegFactuSistemaFacturacion>/<RegistroAlta>, Korea <TaxInvoice>, Japan PINT-JP <Invoice>, Brazil <nfeProc>, or EU EN 16931).' },
-        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'FR', 'KR', 'IT', 'ES', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
+        country: { type: 'string', enum: ['AUTO', 'PL', 'SA', 'JP', 'BR', 'FR', 'KR', 'IT', 'ES', 'AE', 'IL', 'SG', 'DE', 'EU'], description: 'Optional jurisdiction override (defaults to AUTO detection).' },
         qrBase64: { type: 'string', description: 'Optional standalone Saudi ZATCA Fatoora TLV Base64 QR payload to decode and verify.' },
-        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, French SIREN/SIRET/TVA, Italian Partita IVA/Codice Fiscale, Spanish NIF/NIE/CIF, Korean 사업자등록번호, Japan T-Number, Brazil numeric/alphanumeric CNPJ, or Saudi 15-digit VAT TRN).' },
+        taxId: { type: 'string', description: 'Optional standalone tax ID to checksum-validate (Polish NIP, French SIREN/SIRET/TVA, Italian Partita IVA/Codice Fiscale, Spanish NIF/NIE/CIF, UAE 15-digit TRN, Israel 9-digit ח.פ. Luhn, Singapore ACRA UEN, Korean 사업자등록번호, Japan T-Number, Brazil numeric/alphanumeric CNPJ, or Saudi 15-digit VAT TRN).' },
       },
     },
   },
@@ -179,7 +179,7 @@ export function handleRpcMessage(msg) {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.3.0' },
+      serverInfo: { name: 'pricegate-edge-tools', title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP', version: '1.4.0' },
       instructions: 'Stateless <2ms calculators and deterministic gates for US HTS duties, German ZUGFeRD/XRechnung to DATEV EXTF CSV conversion, Global 2026-2027 e-invoices (Poland KSeF FA(3)/NIP, Saudi ZATCA Phase 2/TLV QR, France Factur-X 2026/SIREN/SIRET/TVA, South Korea NTS 전자세금계산서/사업자등록번호, Japan T-Number, Brazil NF-e IBS/CBS/Alphanumeric CNPJ), EU EN 16931 e-invoices, PostgreSQL migrations, OpenAPI 3.x breaking diffs, and Supabase RLS security.',
     });
   }
@@ -266,7 +266,7 @@ export async function handleMcpRoute(request, url) {
     const card = {
       name: 'pricegate-edge-tools',
       title: 'PriceGate Global Compliance, DATEV & DevSecOps Edge MCP',
-      version: '1.3.0',
+      version: '1.4.0',
       endpoint: `${SITE.origin}/mcp`,
       transport: 'streamable-http',
       authentication: 'none',

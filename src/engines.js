@@ -1575,6 +1575,40 @@ function finalizeGlobalResult({ country, format, invoiceId = null, currency = nu
   };
 }
 
+export function validateUaeTrn(rawId) {
+  const clean = String(rawId || '').replace(/[\s-]/g, '');
+  if (!/^100\d{12}$/.test(clean)) {
+    return { valid: false, normalized: clean, reason: `UAE FTA TRN "${rawId}" must be 15 digits starting with 100 (matching ^100\\d{12}$).` };
+  }
+  return { valid: true, normalized: clean };
+}
+
+export function validateIsraelTaxId(rawId) {
+  const clean = String(rawId || '').replace(/[\s-]/g, '');
+  if (!/^\d{5,9}$/.test(clean)) {
+    return { valid: false, normalized: clean, reason: `Israeli Tax/Company ID "${rawId}" must be 5 to 9 digits (ח.פ. / ע.מ. / ת.ז.).` };
+  }
+  const padded = clean.padStart(9, '0');
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    let step = Number(padded[i]) * (i % 2 === 0 ? 1 : 2);
+    if (step > 9) step -= 9;
+    sum += step;
+  }
+  if (sum % 10 !== 0) {
+    return { valid: false, normalized: padded, reason: `Israeli Tax ID "${padded}" failed Modulo-10 (Luhn) check digit (sum ${sum}).` };
+  }
+  return { valid: true, normalized: padded };
+}
+
+export function validateSingaporeUen(rawId) {
+  const clean = String(rawId || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  if (!/^(?:\d{8}[A-Z]|\d{9}[A-Z]|[TSR]\d{2}[A-Z]{2}\d{4}[A-Z])$/.test(clean)) {
+    return { valid: false, normalized: clean, reason: `Singapore ACRA UEN "${rawId}" does not match valid 9-char or 10-char format.` };
+  }
+  return { valid: true, normalized: clean };
+}
+
 export function validateGlobalEInvoice(input = {}) {
   const opts = typeof input === 'string' ? { xml: input } : (input || {});
   const countryHint = String(opts.country || 'AUTO').trim().toUpperCase();
@@ -1625,7 +1659,11 @@ export function validateGlobalEInvoice(input = {}) {
       ? countryHint
       : /^T\d+$/i.test(compactId)
         ? 'JP'
-        : /^IT\d{11}$/.test(compactId) || /^\d{11}$/.test(compactId) || /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(compactId)
+        : /^100\d{12}$/.test(compactId)
+          ? 'AE'
+          : /^(?:[TSR]\d{2}[A-Z]{2}\d{4}[A-Z]|\d{8}[A-Z]|\d{9}[A-Z])$/.test(compactId)
+            ? 'SG'
+            : /^IT\d{11}$/.test(compactId) || /^\d{11}$/.test(compactId) || /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(compactId)
           ? 'IT'
           : /^ES[A-Z0-9]{9}$/.test(compactId) || /^(?:\d{8}[A-Z]|[XYZ]\d{7}[A-Z]|[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J])$/.test(compactId)
             ? 'ES'
@@ -1681,6 +1719,21 @@ export function validateGlobalEInvoice(input = {}) {
       taxIdValid = r.valid;
       normalized = r.normalized;
       if (!r.valid) findings.push({ id: 'ES_NIF_CIF_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Spain AEAT NIF / NIE / CIF', message: r.reason, fix: 'Provide a valid 9-character Spanish NIF/NIE (Modulo-23) or corporate CIF.' });
+    } else if (inferred === 'AE') {
+      const r = validateUaeTrn(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'AE_TRN_INVALID', severity: 'CRITICAL', rule: 'UAE FTA TRN (PINT-AE 2027)', message: r.reason, fix: 'Provide a valid 15-digit UAE Tax Registration Number starting with 100.' });
+    } else if (inferred === 'IL') {
+      const r = validateIsraelTaxId(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'IL_TAX_ID_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Israel ITA ח.פ. / ע.מ. Modulo-10', message: r.reason, fix: 'Provide a valid 9-digit Israeli Company/VAT ID passing Luhn Modulo-10.' });
+    } else if (inferred === 'SG') {
+      const r = validateSingaporeUen(rawTaxId);
+      taxIdValid = r.valid;
+      normalized = r.normalized;
+      if (!r.valid) findings.push({ id: 'SG_UEN_INVALID', severity: 'CRITICAL', rule: 'Singapore ACRA UEN (InvoiceNow PINT-SG)', message: r.reason, fix: 'Provide a valid 9-char (e.g. 201912345A) or 10-char (e.g. T20LL1234A) Singapore UEN.' });
     } else {
       throw new Error(`Unsupported standalone taxId country "${inferred}"`);
     }
@@ -1709,10 +1762,17 @@ export function validateGlobalEInvoice(input = {}) {
       const hasKsaRef = nodes.some((n) => n.path === 'Invoice/AdditionalDocumentReference/ID' && ['ICV', 'PIH', 'QR'].includes(n.text.toUpperCase()));
       const hasSaVat = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^3\d{13}3$/.test(n.text.trim()));
       const hasJpT = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^T\d{13}$/i.test(n.text.trim().replace(/[\s-]/g, '')));
+      const hasAeTrn = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^100\d{12}$/.test(n.text.trim().replace(/[\s-]/g, '')));
       const hasFrSellerCountry = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'IdentificationCode' && n.text.trim().toUpperCase() === 'FR');
       const hasFrVat = nodes.some((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && /^FR[A-Z0-9]{2}\d{9}$/i.test(n.text.trim().replace(/[\s.-]/g, '')));
       if (hasKsaRef || hasSaVat || prof.includes('reporting:1.0') || prof.includes('clearance:1.0') || curr === 'SAR') {
         detected = 'SA';
+      } else if (hasAeTrn || cust.includes('pint:billing-1@ae-1') || cust.includes('pint-ae') || curr === 'AED') {
+        detected = 'AE';
+      } else if (cust.includes('pint:billing-1@sg-1') || cust.includes('pint-sg') || curr === 'SGD') {
+        detected = 'SG';
+      } else if (curr === 'ILS' || cust.includes('israel-invoice') || cust.includes('shaam')) {
+        detected = 'IL';
       } else if (hasJpT || cust.includes('pint:billing-1@jp-1') || cust.includes('pint-jp') || curr === 'JPY') {
         detected = 'JP';
       } else if (cust.includes('xrechnung')) {
@@ -2608,6 +2668,68 @@ export function validateGlobalEInvoice(input = {}) {
       totals: { taxExclusive: sumBase, taxAmount: cuotaTotal, taxInclusive: importeTotal },
       findings,
     });
+  }
+
+  // --- UAE: PINT-AE UBL 2.1 (Mandatory Jan 1, 2027 >= AED 50M / Jul 1, 2027 All B2B) ---
+  if (detected === 'AE') {
+    const findings = [];
+    const invoiceId = firstExact('Invoice/ID')?.text?.trim() || null;
+    const issueDate = firstExact('Invoice/IssueDate')?.text?.trim() || '';
+    const currency = firstExact('Invoice/DocumentCurrencyCode')?.text?.trim().toUpperCase() || null;
+    const custId = firstExact('Invoice/CustomizationID')?.text?.trim() || '';
+    const sellerTrn = nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && n.text)?.text?.trim() || '';
+    const trnCheck = validateUaeTrn(sellerTrn);
+    if (!invoiceId) findings.push({ id: 'AE_INVOICE_ID_MISSING', severity: 'CRITICAL', rule: 'PINT-AE BT-1', message: 'Missing <cbc:ID> invoice number.', fix: 'Add <cbc:ID>INV-2027-0001</cbc:ID>.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) findings.push({ id: 'AE_ISSUE_DATE_INVALID', severity: 'CRITICAL', rule: 'PINT-AE BT-2', message: `Invalid or missing <cbc:IssueDate> "${issueDate}".`, fix: 'Use ISO YYYY-MM-DD.' });
+    if (!custId.toLowerCase().includes('pint')) findings.push({ id: 'AE_PINT_CUSTOMIZATION_MISSING', severity: 'HIGH', rule: 'UAE MoF PINT-AE', message: 'Missing PINT-AE <cbc:CustomizationID> (expected urn:peppol:pint:billing-1@ae-1).', fix: 'Add <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>.' });
+    if (!trnCheck.valid) findings.push({ id: 'AE_TRN_INVALID', severity: 'CRITICAL', rule: 'UAE FTA TRN (15 digits)', message: trnCheck.reason, fix: 'Provide a 15-digit UAE TRN starting with 100 in AccountingSupplierParty/Party/PartyTaxScheme/CompanyID.' });
+    const taxExclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxExclusiveAmount')?.text);
+    const taxAmount = parseOptionalAmount(firstExact('Invoice/TaxTotal/TaxAmount')?.text);
+    const taxInclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxInclusiveAmount')?.text);
+    if (taxExclusive !== null && taxInclusive !== null && Math.abs(round2(taxExclusive + (taxAmount ?? 0)) - taxInclusive) > 0.02) {
+      findings.push({ id: 'AE_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'PINT-AE Totals', message: `taxExclusive (${taxExclusive}) + taxAmount (${taxAmount ?? 0}) != taxInclusive (${taxInclusive}).`, fix: 'Reconcile LegalMonetaryTotal and TaxTotal.' });
+    }
+    return finalizeGlobalResult({ country: 'AE', format: 'AE_PINT_AE_UBL', invoiceId, currency: currency || 'AED', taxId: trnCheck.normalized || sellerTrn || null, taxIdValid: trnCheck.valid, totals: { taxExclusive, taxAmount, taxInclusive }, findings });
+  }
+
+  // --- ISRAEL: Israel Invoices / SHAAM Allocation Number (NIS 5,000 threshold since June 1, 2026) ---
+  if (detected === 'IL') {
+    const findings = [];
+    const invoiceId = firstExact('Invoice/ID')?.text?.trim() || firstEnding('InvoiceID')?.text?.trim() || null;
+    const currency = firstExact('Invoice/DocumentCurrencyCode')?.text?.trim().toUpperCase() || 'ILS';
+    const sellerId = nodes.find((n) => (n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID') || n.local === 'DealerNumber' || n.local === 'VatId')?.text?.trim() || '';
+    const idCheck = validateIsraelTaxId(sellerId);
+    if (!idCheck.valid) findings.push({ id: 'IL_TAX_ID_CHECKSUM_INVALID', severity: 'CRITICAL', rule: 'Israel ITA ח.פ. / ע.מ. Modulo-10', message: idCheck.reason, fix: 'Provide a valid 9-digit Israeli Company/VAT ID passing Luhn Modulo-10.' });
+    const taxExclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxExclusiveAmount')?.text || firstEnding('AmountBeforeVAT')?.text);
+    const taxAmount = parseOptionalAmount(firstExact('Invoice/TaxTotal/TaxAmount')?.text || firstEnding('VATAmount')?.text);
+    const taxInclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxInclusiveAmount')?.text || firstEnding('TotalAmount')?.text);
+    const hasAlloc = nodes.some((n) => (n.local === 'AllocationNumber' && n.text?.trim()) || (n.path === 'Invoice/AdditionalDocumentReference/ID' && /alloc/i.test(n.text || '')));
+    if (taxExclusive !== null && taxExclusive >= 5000 && !hasAlloc) {
+      findings.push({ id: 'IL_ALLOCATION_NUMBER_MISSING', severity: 'HIGH', rule: 'Israel Invoices (June 2026 NIS 5,000 Threshold)', message: `B2B invoice net amount ${taxExclusive} ${currency} meets/exceeds the NIS 5,000 threshold (since June 1, 2026) but no ITA Allocation Number was found.`, fix: 'Request an Allocation Number via the Israel Tax Authority (SHAAM) API and attach it to the invoice.' });
+    }
+    return finalizeGlobalResult({ country: 'IL', format: 'IL_ISRAEL_INVOICES', invoiceId, currency, taxId: idCheck.normalized || sellerId || null, taxIdValid: idCheck.valid, totals: { taxExclusive, taxAmount, taxInclusive }, findings });
+  }
+
+  // --- SINGAPORE: InvoiceNow (PINT-SG UBL 2.1) & ACRA UEN ---
+  if (detected === 'SG') {
+    const findings = [];
+    const invoiceId = firstExact('Invoice/ID')?.text?.trim() || null;
+    const issueDate = firstExact('Invoice/IssueDate')?.text?.trim() || '';
+    const currency = firstExact('Invoice/DocumentCurrencyCode')?.text?.trim().toUpperCase() || null;
+    const custId = firstExact('Invoice/CustomizationID')?.text?.trim() || '';
+    const sellerUen = nodes.find((n) => n.path.startsWith('Invoice/AccountingSupplierParty/') && n.local === 'CompanyID' && n.text)?.text?.trim() || '';
+    const uenCheck = validateSingaporeUen(sellerUen);
+    if (!invoiceId) findings.push({ id: 'SG_INVOICE_ID_MISSING', severity: 'CRITICAL', rule: 'PINT-SG BT-1', message: 'Missing <cbc:ID> invoice number.', fix: 'Add <cbc:ID>INV-SG-2026-0001</cbc:ID>.' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) findings.push({ id: 'SG_ISSUE_DATE_INVALID', severity: 'CRITICAL', rule: 'PINT-SG BT-2', message: `Invalid or missing <cbc:IssueDate> "${issueDate}".`, fix: 'Use ISO YYYY-MM-DD.' });
+    if (!custId.toLowerCase().includes('pint')) findings.push({ id: 'SG_PINT_CUSTOMIZATION_MISSING', severity: 'HIGH', rule: 'IMDA InvoiceNow PINT-SG', message: 'Missing PINT-SG <cbc:CustomizationID> (expected urn:peppol:pint:billing-1@sg-1).', fix: 'Add <cbc:CustomizationID>urn:peppol:pint:billing-1@sg-1</cbc:CustomizationID>.' });
+    if (!uenCheck.valid) findings.push({ id: 'SG_UEN_INVALID', severity: 'CRITICAL', rule: 'Singapore ACRA UEN', message: uenCheck.reason, fix: 'Provide a valid 9-char or 10-char ACRA UEN.' });
+    const taxExclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxExclusiveAmount')?.text);
+    const taxAmount = parseOptionalAmount(firstExact('Invoice/TaxTotal/TaxAmount')?.text);
+    const taxInclusive = parseOptionalAmount(firstExact('Invoice/LegalMonetaryTotal/TaxInclusiveAmount')?.text);
+    if (taxExclusive !== null && taxInclusive !== null && Math.abs(round2(taxExclusive + (taxAmount ?? 0)) - taxInclusive) > 0.02) {
+      findings.push({ id: 'SG_TOTALS_MISMATCH', severity: 'CRITICAL', rule: 'PINT-SG Totals', message: `taxExclusive (${taxExclusive}) + taxAmount (${taxAmount ?? 0}) != taxInclusive (${taxInclusive}).`, fix: 'Reconcile LegalMonetaryTotal and TaxTotal.' });
+    }
+    return finalizeGlobalResult({ country: 'SG', format: 'SG_PINT_SG_UBL', invoiceId, currency: currency || 'SGD', taxId: uenCheck.normalized || sellerUen || null, taxIdValid: uenCheck.valid, totals: { taxExclusive, taxAmount, taxInclusive }, findings });
   }
 
   // --- GERMANY / EU EN 16931 FALLBACK ---

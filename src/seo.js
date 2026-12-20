@@ -853,6 +853,42 @@ export const GUIDES = [
       ['Qué detecta', '<p>Tablas sin <code>ENABLE ROW LEVEL SECURITY</code>, webhooks sin firma y <code>CREATE INDEX</code> sin <code>CONCURRENTLY</code>. Prueba el <a href="/vibe">escáner</a> y el <a href="/sql">verificador de bloqueos</a>.</p>'],
     ],
   },
+  {
+    slug: 'uae-pint-ae-2027-einvoice-trn-validator',
+    lang: 'en',
+    title: 'UAE PINT-AE 2027 E-Invoice XML & FTA TRN Validator (Free, Zero-Retention)',
+    description: 'Validate UAE Ministry of Finance PINT-AE UBL 2.1 XML invoices and 15-digit FTA TRN numbers (100xxxxxxxxxxxx) ahead of the Jan 1, 2027 (≥ AED 50M) mandate.',
+    tool: '/global-einvoice',
+    sections: [
+      ['Mandatory timeline: Jan 1, 2027 & Jul 1, 2027', '<p>Under the UAE Ministry of Finance e-invoicing mandate, businesses with annual revenue of AED 50M or more begin mandatory PINT-AE exchange on <strong>January 1, 2027</strong>, followed by all remaining VAT-registered businesses on <strong>July 1, 2027</strong>. Use the <a href="/global-einvoice">free Global E-Invoice Validator</a> to test payloads in under 2 ms with zero data stored.</p>'],
+      ['What gets checked', '<p>15-digit UAE FTA TRN format (<code>^100\\d{12}$</code>), <code>&lt;cbc:CustomizationID&gt;urn:peppol:pint:billing-1@ae-1&lt;/cbc:CustomizationID&gt;</code>, ISO <code>YYYY-MM-DD</code> issue date, invoice ID, and exact <code>taxExclusive + taxAmount = taxInclusive</code> reconciliation.</p>'],
+      ['Automate via API or MCP', '<pre>curl -X POST https://pricegate-tools.leijiexuray.workers.dev/api/global-einvoice \\\n  -H "content-type: application/json" \\\n  -d \'{"country":"AE","taxId":"100123456789012"}\'</pre><p>Or connect Claude Code / Cursor with zero API keys: <code>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</code>.</p>'],
+    ],
+  },
+  {
+    slug: 'israel-invoices-nis-5000-allocation-number-validator',
+    lang: 'en',
+    title: 'Israel Invoices (NIS 5,000 Threshold) Allocation Number & ח.פ. Checksum Validator',
+    description: 'Validate 9-digit Israeli Company/VAT IDs (ח.פ. / ע.מ. Modulo-10 Luhn) and verify ITA SHAAM Allocation Number presence for B2B invoices ≥ NIS 5,000.',
+    tool: '/global-einvoice',
+    sections: [
+      ['June 1, 2026 NIS 5,000 threshold', '<p>Since <strong>June 1, 2026</strong>, the Israel Tax Authority (ITA) <em>Israel Invoices</em> regime requires a real-time SHAAM Allocation Number on B2B tax invoices whose net amount before VAT meets or exceeds <strong>NIS 5,000</strong>. Without it, buyers cannot deduct input VAT.</p>'],
+      ['9-digit Modulo-10 (Luhn) validation', '<p>Our <a href="/global-einvoice">free validator</a> pads 5–9 digit <code>ח.פ.</code> / <code>ע.מ.</code> / <code>ת.ז.</code> identifiers with leading zeros, verifies the Israeli Luhn check digit, and flags missing <code>&lt;AllocationNumber&gt;</code> tags on invoices ≥ NIS 5,000.</p>'],
+      ['Test with one curl call', '<pre>curl -X POST https://pricegate-tools.leijiexuray.workers.dev/api/global-einvoice \\\n  -H "content-type: application/json" \\\n  -d \'{"country":"IL","taxId":"512345679"}\'</pre>'],
+    ],
+  },
+  {
+    slug: 'singapore-invoicenow-pint-sg-uen-validator',
+    lang: 'en',
+    title: 'Singapore InvoiceNow (PINT-SG UBL 2.1) & ACRA UEN Validator — Free Online Tool',
+    description: 'Validate Singapore ACRA UEN formats (9-char & 10-char business/local/other entity UENs) and IMDA InvoiceNow PINT-SG UBL 2.1 XML totals and customization IDs.',
+    tool: '/global-einvoice',
+    sections: [
+      ['InvoiceNow PINT-SG essentials', '<p>Singapore’s IMDA InvoiceNow network runs on Peppol BIS Billing 3.0 / <strong>PINT-SG</strong> (<code>urn:peppol:pint:billing-1@sg-1</code>) and phases in mandatory GST InvoiceNow reporting for GST-registered businesses. Catch broken XML and malformed UENs before sending to an Access Point using the <a href="/global-einvoice">free validator</a>.</p>'],
+      ['Supported ACRA UEN patterns', '<p>Checks 9-char business UENs (<code>\\d{8}[A-Z]</code>), 10-char local company UENs (<code>\\d{9}[A-Z]</code>, e.g. <code>201912345A</code>), and 10-char other-entity UENs (<code>[TSR]\\d{2}[A-Z]{2}\\d{4}[A-Z]</code>, e.g. <code>T20LL1234A</code>), plus UBL 2.1 totals reconciliation.</p>'],
+      ['Zero-retention API & MCP', '<pre>curl -X POST https://pricegate-tools.leijiexuray.workers.dev/api/global-einvoice \\\n  -H "content-type: application/json" \\\n  -d \'{"country":"SG","taxId":"201912345A"}\'</pre>'],
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
