@@ -164,7 +164,7 @@ function runTool(name, args = {}) {
   }
 }
 
-function handleRpcMessage(msg) {
+export function handleRpcMessage(msg) {
   if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return rpcErr(msg?.id ?? null, -32600, 'Invalid JSON-RPC 2.0 request.');
   }

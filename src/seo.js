@@ -624,7 +624,7 @@ export const GUIDES = [
     tool: '/vibe',
     sections: [
       ['1コマンドで接続（APIキー・Docker・npmインストール不要）', '<p>公式MCP Registry（<code>io.github.leijiexuray-art/pricegate-tools</code>）に掲載されている無料リモートMCPサーバーは、以下の1行でClaude Codeへそのまま登録できます。</p><pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre><p>読み取り専用・ステートレス構成のため、秘密情報やAPIキーを環境変数に設定する必要はありません。</p>'],
-      ['登録後に使える7つの決定論的（2ms未満）検証ツール', '<p>LLMの推測に頼らず、正規ルールエンジンで即座にチェックできます：<strong>Supabase RLS監査</strong>（<code>audit_vibe_app</code>）、<strong>PostgreSQLロック検出</strong>（<code>lint_postgres_sql</code>）、<strong>OpenAPI破壊的変更diff</strong>（<code>diff_openapi_specs</code>）、<strong>日本T番号・PINT-JP／海外電子請求書検証</strong>（<code>validate_global_einvoice</code>）、<strong>米国HTS関税計算</strong>（<code>calculate_us_hts_tariff</code>）。</p>'],
+      ['登録後に使える7つの決定論的（2ms未満）検証ツール', '<p>LLMの推測に頼らず、正規ルールエンジンで即座にチェックできます：<strong>Supabase RLS監査</strong>（<code>scan_vibe_app_security</code>）、<strong>PostgreSQLロック検出</strong>（<code>audit_postgres_migration</code>）、<strong>OpenAPI破壊的変更diff</strong>（<code>diff_openapi_contract</code>）、<strong>日本T番号・PINT-JP／海外電子請求書検証</strong>（<code>validate_global_einvoice</code>）、<strong>米国HTS関税計算</strong>（<code>calc_us_hts_duty</code>）。</p>'],
       ['トークン節約テンプレートと詳細解説', '<p>導入例と3大事故の防止パターンは<a href="https://zenn.dev/pricegate/articles/56d32f4f27aa03" rel="noopener">Zenn記事</a>および<a href="/vibe">無料VibeGateスキャナー</a>で確認できます。<a href="https://leijiexura.gumroad.com/l/tlqym" rel="noopener">無料AIトークン節約＆クラウドクレジット診断キット（$0+）</a>も配布中です。</p>'],
     ],
   },
@@ -649,7 +649,7 @@ export const GUIDES = [
     sections: [
       ['本番でAPIが停止する代表的な危険SQL', '<p>トラフィックのあるテーブルに対して通常の<code>CREATE INDEX</code>、<code>ALTER TABLE ... ALTER COLUMN TYPE</code>、<code>ADD COLUMN ... NOT NULL</code>（古いPostgreSQL）を実行すると、強いテーブルロックが長時間保持され、後続のSELECT/UPDATEが詰まってサービスが全面停止します。</p>'],
       ['安全なゼロダウンタイム書き換えパターン', '<pre>-- 1. ロックタイムアウトを必ず設定\nSET lock_timeout = \'2s\';\nSET statement_timeout = \'30s\';\n\n-- 2. インデックスはCONCURRENTLY（トランザクション外）で作成\nCREATE INDEX CONCURRENTLY idx_orders_user_id ON orders (user_id);\n\n-- 3. 外部キー・CHECK制約はNOT VALIDで追加してからVALIDATE\nALTER TABLE orders ADD CONSTRAINT fk_orders_user\n  FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_user;</pre>'],
-      ['PRマージ前にSQLマイグレーションを自動チェック', '<p><a href="/sql">無料PostgreSQLロックリスク検証ツール</a>またはリモートMCP（<code>lint_postgres_sql</code>）を使えば、危険DDLを2ミリ秒未満で特定できます。GitHub Actions CIワークフロー一式は<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で配布中です。</p>'],
+      ['PRマージ前にSQLマイグレーションを自動チェック', '<p><a href="/sql">無料PostgreSQLロックリスク検証ツール</a>またはリモートMCP（<code>audit_postgres_migration</code>）を使えば、危険DDLを2ミリ秒未満で特定できます。GitHub Actions CIワークフロー一式は<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で配布中です。</p>'],
     ],
   },
   {
@@ -661,7 +661,7 @@ export const GUIDES = [
     sections: [
       ['見落とされがちな4つの破壊的変更（Breaking Changes）', '<p>1. <strong>パスやHTTPメソッドの削除</strong>、2. <strong>既存リクエスト項目の必須化（<code>required</code>追加）</strong>、3. <strong>型・enum値の縮小変更</strong>、4. <strong>レスポンスプロパティの削除や名前変更</strong>。さらに<code>security: []</code>のうっかり指定による認証バイパスも本番事故の定番です。</p>'],
       ['ブラウザ＆REST APIで新旧OpenAPI仕様を即比較', '<p><a href="/openapi">無料OpenAPI 3.x 破壊的変更＆セキュリティチェッカー</a>に新旧JSONを貼り付けるか、<code>POST /api/openapi</code>を呼び出すことで、SemVerの要更新レベル（<code>MAJOR / MINOR / PATCH</code>）とセキュリティ警告を瞬時に出力できます。</p>'],
-      ['Claude Code・GitHub Actionsへの組み込み', '<p>リモートMCPの<code>diff_openapi_specs</code>ツールでPRレビューを自動化するほか、そのまま使えるCIワークフローは<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で入手できます。</p>'],
+      ['Claude Code・GitHub Actionsへの組み込み', '<p>リモートMCPの<code>diff_openapi_contract</code>ツールでPRレビューを自動化するほか、そのまま使えるCIワークフローは<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で入手できます。</p>'],
     ],
   },
   {
