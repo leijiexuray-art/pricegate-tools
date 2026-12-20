@@ -579,7 +579,7 @@ export const GUIDES = [
       ['أتمتة الفحص قبل الإرسال إلى واجهة Fatoora API', '<p>افحص فواتيرك برمجياً عبر خادم MCP المجاني أو من خلال <a href="/global-einvoice">أداة التحقق من الفواتير الإلكترونية العالمية</a> لتفادي رسائل الرفض والتحذيرات.</p>'],
     ],
   },
-  // --- Japanese (lang: 'ja') — 3 Guides ---
+  // --- Japanese (lang: 'ja') — 8 Guides ---
   {
     slug: 'qualified-invoice-t-number-check-digit-modulo-9-ja',
     lang: 'ja',
@@ -589,7 +589,7 @@ export const GUIDES = [
     sections: [
       ['適格請求書発行事業者登録番号（T番号）の構造', '<p>日本のインボイス制度（適格請求書等保存方式）における登録番号は、半角大文字の<strong><code>T</code></strong>に続く<strong>13桁の数字</strong>（例：<code>T7000012050002</code>）で構成されます。法人事業者の場合、この13桁は国税庁が指定する法人番号（先頭1桁の検査用数字＋12桁の基礎番号）と同一です。</p>'],
       ['モジュラス9（Modulus 9）チェックデジットの正確な計算式', '<p>先頭1桁のチェックデジットは1〜9のいずれかの数字（<strong>0にはなりません</strong>）であり、残り12桁の基礎番号の右端から奇数桁に<code>1</code>、偶数桁に<code>2</code>を掛けて合計し、9で割った余りから算出します：</p><pre>// base12: Tと先頭検査数字を除いた12桁の文字列\nlet sum = 0;\nfor (let n = 1; n &lt;= 12; n++) {\n  const digit = Number(base12[12 - n]);\n  sum += digit * (n % 2 === 1 ? 1 : 2);\n}\nconst checkDigit = 9 - (sum % 9); // 1〜9</pre>'],
-      ['ブラウザおよびAPIでT番号とデジタルインボイスを即座に検証', '<p><a href="/global-einvoice">グローバル電子インボイス＆T番号検証ツール</a>を使えば、T番号のモジュラス9検証とPeppol PINT-JP XMLの税率チェックを2ミリ秒未満で無料実行できます。</p>'],
+      ['ブラウザおよびAPIでT番号とデジタルインボイスを即座に検証', '<p><a href="/global-einvoice">グローバル電子インボイス＆T番号検証ツール</a>を使えば、T番号のモジュラス9検証とPeppol PINT-JP XMLの税率チェックを2ミリ秒未満で無料実行できます。詳しいTypeScript実装例は<a href="https://zenn.dev/pricegate/articles/19d5b860b78f68" rel="noopener">Zenn技術解説記事</a>でも紹介しています。</p>'],
     ],
   },
   {
@@ -614,6 +614,66 @@ export const GUIDES = [
       ['明細行ごとの端数処理合算がNGになる理由', '<p>適格請求書等保存方式では、1枚のインボイスにつき<strong>税率（8%・10%）ごとに1回ずつ</strong>端数処理（切捨て・四捨五入・切上げのいずれか）を行う必要があります。明細行ごとに算出した消費税額を単純合算すると、税率別合計に対する計算値と数円のズレが生じ、PINT-JPおよび受領側ERPでエラーとなります。</p>'],
       ['正しい端数計算と検算ロジック', '<p>まず同一税率の税抜金額（<code>TaxableAmount</code>）を合算し、その合計に対して<code>8%</code>または<code>10%</code>を乗じて端数処理（±1円以内）を行った値を<code>TaxSubtotal/TaxAmount</code>に設定し、最後に全税率の<code>TaxAmount</code>を合算して<code>TaxTotal/TaxAmount</code>とします。</p>'],
       ['端数ズレとT番号ミスを一括検出', '<p><a href="/global-einvoice">適格請求書XML・T番号バリデータ</a>で<code>TaxSubtotal</code>の端数整合性を事前チェックし、経理手戻りをゼロにしましょう。</p>'],
+    ],
+  },
+  {
+    slug: 'claude-code-mcp-free-remote-server-setup-ja',
+    lang: 'ja',
+    title: 'Claude Code リモートMCPサーバーの追加方法：APIキー不要・1コマンドで導入する無料セキュリティ＆検証ツール',
+    description: 'Claude CodeやCursorへStreamable HTTPリモートMCP（公式MCP Registry掲載）をAPIキー不要・1コマンドで接続し、Supabase RLS・PostgreSQLロック・OpenAPI・インボイスT番号を自動検証する手順。',
+    tool: '/vibe',
+    sections: [
+      ['1コマンドで接続（APIキー・Docker・npmインストール不要）', '<p>公式MCP Registry（<code>io.github.leijiexuray-art/pricegate-tools</code>）に掲載されている無料リモートMCPサーバーは、以下の1行でClaude Codeへそのまま登録できます。</p><pre>claude mcp add --transport http pricegate https://pricegate-tools.leijiexuray.workers.dev/mcp</pre><p>読み取り専用・ステートレス構成のため、秘密情報やAPIキーを環境変数に設定する必要はありません。</p>'],
+      ['登録後に使える7つの決定論的（2ms未満）検証ツール', '<p>LLMの推測に頼らず、正規ルールエンジンで即座にチェックできます：<strong>Supabase RLS監査</strong>（<code>audit_vibe_app</code>）、<strong>PostgreSQLロック検出</strong>（<code>lint_postgres_sql</code>）、<strong>OpenAPI破壊的変更diff</strong>（<code>diff_openapi_specs</code>）、<strong>日本T番号・PINT-JP／海外電子請求書検証</strong>（<code>validate_global_einvoice</code>）、<strong>米国HTS関税計算</strong>（<code>calculate_us_hts_tariff</code>）。</p>'],
+      ['トークン節約テンプレートと詳細解説', '<p>導入例と3大事故の防止パターンは<a href="https://zenn.dev/pricegate/articles/56d32f4f27aa03" rel="noopener">Zenn記事</a>および<a href="/vibe">無料VibeGateスキャナー</a>で確認できます。<a href="https://leijiexura.gumroad.com/l/tlqym" rel="noopener">無料AIトークン節約＆クラウドクレジット診断キット（$0+）</a>も配布中です。</p>'],
+    ],
+  },
+  {
+    slug: 'supabase-rls-using-true-security-audit-ja',
+    lang: 'ja',
+    title: 'Supabase RLS「USING (true)」脆弱性と公開漏れの原因・修正SQL・自動監査方法',
+    description: 'Claude CodeやCursorでSupabaseアプリを作る際に頻発するRLS無効化・USING (true)・service_roleキー漏洩の原因と、安全なテナント分離ポリシーSQL、公開前スキャン手順を解説します。',
+    tool: '/vibe',
+    sections: [
+      ['なぜAIエージェントはUSING (true)を書いてしまうのか', '<p>ビルドエラーや<code>403 Forbidden</code>を早く解消しようとすると、AIエージェントが<code>CREATE POLICY ... FOR SELECT USING (true)</code>や<code>ALTER TABLE ... DISABLE ROW LEVEL SECURITY</code>を生成してしまいがちです。この状態ではフロントエンドに露出する<code>anon</code>キーだけで全ユーザーのレコードが取得・改ざんされます。</p>'],
+      ['安全なテナント分離RLSポリシーの例', '<pre>ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;\nCREATE POLICY "users_own_invoices" ON invoices\n  FOR ALL\n  USING (auth.uid() = user_id)\n  WITH CHECK (auth.uid() = user_id);</pre><p><code>SELECT</code>用の<code>USING</code>だけでなく、<code>INSERT / UPDATE</code>時のなりすましを防ぐ<code>WITH CHECK</code>も必ずセットで定義してください。</p>'],
+      ['公開前にブラウザまたはMCPで自動監査', '<p><a href="/vibe">VibeGate セキュリティ＆RLSスキャナー</a>にSQL・コードを貼り付けると、ブラウザからデータを送信せずに危険パターンを即座に検出します。本番向けRLSテンプレートとローカルCLIは<a href="https://leijiexura.gumroad.com/l/fmvdpx" rel="noopener">VibeGate Launch Security Kit（$19）</a>にまとめています。</p>'],
+    ],
+  },
+  {
+    slug: 'postgresql-alter-table-create-index-lock-zero-downtime-ja',
+    lang: 'ja',
+    title: 'PostgreSQLの本番ロック事故を防ぐ：CREATE INDEX / ALTER TABLEのゼロダウンタイム書き換え手順',
+    description: '通常のCREATE INDEXやALTER COLUMN TYPE、NOT NULL追加で発生するACCESS EXCLUSIVEロック・APIタイムアウトを回避し、CONCURRENTLYやNOT VALIDで安全にマイグレーションする実践ガイド。',
+    tool: '/sql',
+    sections: [
+      ['本番でAPIが停止する代表的な危険SQL', '<p>トラフィックのあるテーブルに対して通常の<code>CREATE INDEX</code>、<code>ALTER TABLE ... ALTER COLUMN TYPE</code>、<code>ADD COLUMN ... NOT NULL</code>（古いPostgreSQL）を実行すると、強いテーブルロックが長時間保持され、後続のSELECT/UPDATEが詰まってサービスが全面停止します。</p>'],
+      ['安全なゼロダウンタイム書き換えパターン', '<pre>-- 1. ロックタイムアウトを必ず設定\nSET lock_timeout = \'2s\';\nSET statement_timeout = \'30s\';\n\n-- 2. インデックスはCONCURRENTLY（トランザクション外）で作成\nCREATE INDEX CONCURRENTLY idx_orders_user_id ON orders (user_id);\n\n-- 3. 外部キー・CHECK制約はNOT VALIDで追加してからVALIDATE\nALTER TABLE orders ADD CONSTRAINT fk_orders_user\n  FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_user;</pre>'],
+      ['PRマージ前にSQLマイグレーションを自動チェック', '<p><a href="/sql">無料PostgreSQLロックリスク検証ツール</a>またはリモートMCP（<code>lint_postgres_sql</code>）を使えば、危険DDLを2ミリ秒未満で特定できます。GitHub Actions CIワークフロー一式は<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で配布中です。</p>'],
+    ],
+  },
+  {
+    slug: 'openapi-breaking-change-ci-github-actions-ja',
+    lang: 'ja',
+    title: 'OpenAPI 3.xの破壊的変更をCIで自動検出：エンドポイント削除・必須化・認証漏れを公開前に防ぐ',
+    description: 'フロントエンドや外部パートナーのAPI障害を防ぐため、OpenAPI 3.0/3.1仕様の差分（破壊的変更・セキュリティ定義漏れ）を公開前に決定論的チェックで検出する方法を解説します。',
+    tool: '/openapi',
+    sections: [
+      ['見落とされがちな4つの破壊的変更（Breaking Changes）', '<p>1. <strong>パスやHTTPメソッドの削除</strong>、2. <strong>既存リクエスト項目の必須化（<code>required</code>追加）</strong>、3. <strong>型・enum値の縮小変更</strong>、4. <strong>レスポンスプロパティの削除や名前変更</strong>。さらに<code>security: []</code>のうっかり指定による認証バイパスも本番事故の定番です。</p>'],
+      ['ブラウザ＆REST APIで新旧OpenAPI仕様を即比較', '<p><a href="/openapi">無料OpenAPI 3.x 破壊的変更＆セキュリティチェッカー</a>に新旧JSONを貼り付けるか、<code>POST /api/openapi</code>を呼び出すことで、SemVerの要更新レベル（<code>MAJOR / MINOR / PATCH</code>）とセキュリティ警告を瞬時に出力できます。</p>'],
+      ['Claude Code・GitHub Actionsへの組み込み', '<p>リモートMCPの<code>diff_openapi_specs</code>ツールでPRレビューを自動化するほか、そのまま使えるCIワークフローは<a href="https://leijiexura.gumroad.com/l/czrwen" rel="noopener">PostgreSQL Lock-Gate &amp; OpenAPI CI Pro Kit（$29）</a>で入手できます。</p>'],
+    ],
+  },
+  {
+    slug: 'stripe-webhook-hmac-signature-verification-bug-ja',
+    lang: 'ja',
+    title: 'Stripe / Creem Webhook署名検証エラーの原因と修正：Next.jsでraw body（生ボディ）を正しく扱う方法',
+    description: 'Next.js App RouterやCloudflare WorkersでWebhook署名検証が失敗する最大の原因（req.json()の先読み）と、偽決済リクエストを防ぐ正しいHMAC検証パターンを解説します。',
+    tool: '/vibe',
+    sections: [
+      ['署名検証が必ず壊れるNGパターン', '<p>Webhookハンドラの先頭で<code>const body = await req.json()</code>を実行し、あとから<code>JSON.stringify(body)</code>でHMAC署名を再計算すると、空白やキー順のわずかな差異で署名検証が失敗します。またエラー回避のために署名チェック自体をコメントアウトしてしまうと、誰でも偽の「支払い完了」Webhookを送れる致命的な穴になります。</p>'],
+      ['Next.js App Routerでの安全な検証コード', '<pre>export async function POST(req: Request) {\n  // 必ず生テキストのまま取得\n  const rawBody = await req.text();\n  const sig = req.headers.get("stripe-signature");\n  if (!sig) return new Response("Missing signature", { status: 400 });\n\n  const event = stripe.webhooks.constructEvent(\n    rawBody,\n    sig,\n    process.env.STRIPE_WEBHOOK_SECRET!\n  );\n  // 冪等性チェック（event.id）をDBで必ず行う\n  return Response.json({ received: true });\n}</pre>'],
+      ['Webhook署名漏れとRLS穴をまとめて診断', '<p><a href="/vibe">VibeGate 公開前セキュリティスキャナー</a>でハンドラコードを検証できます。Stripe / Creem対応の安全なWebhook実装と25項目チェックリストは<a href="https://leijiexura.gumroad.com/l/fmvdpx" rel="noopener">VibeGate Launch Security Kit（$19）</a>に含まれています。</p>'],
     ],
   },
   // --- Brazilian Portuguese (lang: 'pt') — 3 Guides ---
