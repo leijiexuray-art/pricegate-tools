@@ -15,6 +15,9 @@ import {
   validateKoreanBrn,
   validateItalianTaxId,
   validateSpanishTaxId,
+  validateUaeTrn,
+  validateIsraelTaxId,
+  validateSingaporeUen,
   decodeZatcaQrBase64,
 } from '../src/engines.js';
 import worker from '../src/worker.js';
@@ -909,4 +912,88 @@ test('Italy FatturaPA (Partita IVA, Codice Fiscale, SDI errors) and Spain VeriFa
   assert.equal(es.valid, false);
   assert.ok(es.findings.some((f) => f.id === 'ES_VERIFACTU_DATE_FORMAT_DDMMYYYY'));
   assert.ok(es.findings.some((f) => f.id === 'ES_VERIFACTU_HUELLA_SHA256_INVALID'));
+});
+
+test('UAE PINT-AE (2027), Israel Invoices (NIS 5,000 Allocation Number), and Singapore InvoiceNow PINT-SG', () => {
+  // 1. UAE TRN & PINT-AE UBL 2.1
+  assert.equal(validateUaeTrn('100123456789012').valid, true);
+  assert.equal(validateUaeTrn('100-1234-5678-9012').valid, true);
+  assert.equal(validateUaeTrn('200123456789012').valid, false);
+  assert.equal(validateGlobalEInvoice({ taxId: '100123456789012' }).country, 'AE');
+  assert.equal(validateGlobalEInvoice({ taxId: '100123456789012' }).valid, true);
+
+  const aeValidXml = `<Invoice xmlns:cac="urn:ubl:cac" xmlns:cbc="urn:ubl:cbc">
+    <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>
+    <cbc:ID>AE-2027-001</cbc:ID>
+    <cbc:IssueDate>2027-01-01</cbc:IssueDate>
+    <cbc:DocumentCurrencyCode>AED</cbc:DocumentCurrencyCode>
+    <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID>100123456789012</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+    <cac:TaxTotal><cbc:TaxAmount currencyID="AED">50.00</cbc:TaxAmount></cac:TaxTotal>
+    <cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>1000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>1050.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal>
+  </Invoice>`;
+  const aeOk = validateGlobalEInvoice({ xml: aeValidXml });
+  assert.equal(aeOk.country, 'AE');
+  assert.equal(aeOk.format, 'AE_PINT_AE_UBL');
+  assert.equal(aeOk.valid, true);
+  assert.equal(aeOk.taxIdValid, true);
+
+  const aeBadXml = aeValidXml
+    .replace('urn:peppol:pint:billing-1@ae-1', 'urn:other')
+    .replace('100123456789012', '999')
+    .replace('1050.00', '1099.00');
+  const aeBad = validateGlobalEInvoice({ country: 'AE', xml: aeBadXml });
+  assert.equal(aeBad.valid, false);
+  assert.ok(aeBad.findings.some((f) => f.id === 'AE_PINT_CUSTOMIZATION_MISSING'));
+  assert.ok(aeBad.findings.some((f) => f.id === 'AE_TRN_INVALID'));
+  assert.ok(aeBad.findings.some((f) => f.id === 'AE_TOTALS_MISMATCH'));
+
+  // 2. Israel ח.פ. Luhn Modulo-10 & June 2026 NIS 5,000 Allocation Number threshold
+  assert.equal(validateIsraelTaxId('512345679').valid, true);
+  assert.equal(validateIsraelTaxId('515000016').valid, true);
+  assert.equal(validateIsraelTaxId('512345670').valid, false);
+  assert.equal(validateGlobalEInvoice({ country: 'IL', taxId: '512345679' }).valid, true);
+  assert.equal(validateGlobalEInvoice({ country: 'IL', taxId: '512345670' }).valid, false);
+
+  const ilNoAlloc = `<Invoice xmlns:cac="urn:ubl:cac" xmlns:cbc="urn:ubl:cbc">
+    <cbc:ID>IL-2026-88</cbc:ID>
+    <cbc:DocumentCurrencyCode>ILS</cbc:DocumentCurrencyCode>
+    <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID>512345679</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+    <cac:TaxTotal><cbc:TaxAmount>1080.00</cbc:TaxAmount></cac:TaxTotal>
+    <cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>6000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>7080.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal>
+  </Invoice>`;
+  const ilMissing = validateGlobalEInvoice({ xml: ilNoAlloc });
+  assert.equal(ilMissing.country, 'IL');
+  assert.equal(ilMissing.format, 'IL_ISRAEL_INVOICES');
+  assert.equal(ilMissing.valid, false);
+  assert.equal(ilMissing.riskLevel, 'HIGH');
+  assert.ok(ilMissing.findings.some((f) => f.id === 'IL_ALLOCATION_NUMBER_MISSING'));
+
+  const ilWithAlloc = ilNoAlloc.replace('</Invoice>', '<AllocationNumber>20260601987654321</AllocationNumber></Invoice>');
+  const ilOk = validateGlobalEInvoice({ xml: ilWithAlloc });
+  assert.equal(ilOk.valid, true);
+  assert.equal(ilOk.warningCount, 0);
+  assert.equal(ilOk.errorCount, 0);
+
+  // 3. Singapore ACRA UEN & InvoiceNow PINT-SG
+  assert.equal(validateSingaporeUen('201912345A').valid, true);
+  assert.equal(validateSingaporeUen('T20LL1234A').valid, true);
+  assert.equal(validateSingaporeUen('12345678Z').valid, true);
+  assert.equal(validateSingaporeUen('INVALID-UEN').valid, false);
+  assert.equal(validateGlobalEInvoice({ taxId: '201912345A' }).country, 'SG');
+  assert.equal(validateGlobalEInvoice({ taxId: 'T20LL1234A' }).country, 'SG');
+
+  const sgValidXml = `<Invoice xmlns:cac="urn:ubl:cac" xmlns:cbc="urn:ubl:cbc">
+    <cbc:CustomizationID>urn:peppol:pint:billing-1@sg-1</cbc:CustomizationID>
+    <cbc:ID>SG-2026-101</cbc:ID>
+    <cbc:IssueDate>2026-12-20</cbc:IssueDate>
+    <cbc:DocumentCurrencyCode>SGD</cbc:DocumentCurrencyCode>
+    <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID>201912345A</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+    <cac:TaxTotal><cbc:TaxAmount currencyID="SGD">90.00</cbc:TaxAmount></cac:TaxTotal>
+    <cac:LegalMonetaryTotal><cbc:TaxExclusiveAmount>1000.00</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount>1090.00</cbc:TaxInclusiveAmount></cac:LegalMonetaryTotal>
+  </Invoice>`;
+  const sgOk = validateGlobalEInvoice({ xml: sgValidXml });
+  assert.equal(sgOk.country, 'SG');
+  assert.equal(sgOk.format, 'SG_PINT_SG_UBL');
+  assert.equal(sgOk.valid, true);
+  assert.equal(sgOk.taxIdValid, true);
 });

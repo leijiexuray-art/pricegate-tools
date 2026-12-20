@@ -19,10 +19,10 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 71 indexed URLs (home, 7 tools, guides index and 62 guides)', async () => {
+test('sitemap.xml lists all 74 indexed URLs (home, 7 tools, guides index and 65 guides)', async () => {
   assert.equal(SITE.lastmod, '2026-12-20');
-  assert.equal(GUIDES.length, 62);
-  assert.equal(allUrls().length, 71);
+  assert.equal(GUIDES.length, 65);
+  assert.equal(allUrls().length, 74);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
@@ -31,7 +31,7 @@ test('sitemap.xml lists all 71 indexed URLs (home, 7 tools, guides index and 62 
   for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 71);
+  assert.equal((xml.match(/<url>/g) || []).length, 74);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
@@ -120,6 +120,9 @@ test('guides index and all 57 expected guide slugs (including 27 native DE/PL/AR
     'verifactu-2026-validador-xml-huella-sha256-gratis',
     'algoritmo-validacion-nif-nie-cif-modulo-23-javascript',
     'auditoria-seguridad-supabase-rls-claude-code-mcp-gratis',
+    'uae-pint-ae-2027-einvoice-trn-validator',
+    'israel-invoices-nis-5000-allocation-number-validator',
+    'singapore-invoicenow-pint-sg-uen-validator',
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
 
