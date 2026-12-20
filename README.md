@@ -3,6 +3,8 @@
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/leijiexuray-art/pricegate-tools)
 [![PriceGate MCP connector](https://glama.ai/mcp/connectors/io.github.leijiexuray-art/pricegate-tools/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.leijiexuray-art/pricegate-tools)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-leijiexuray-art-pricegate-tools-d6adb470/badge.svg)](https://www.tensorblock.co/mcp/servers/github-leijiexuray-art-pricegate-tools-d6adb470)
+
 Zero-dependency, **<2ms deterministic** Cloudflare Workers Edge API, Zero-Auth Remote MCP Server, & Free Worldwide Compliance, Accounting + DevSecOps Suite.
 
 - **Live Web App & Edge API**: [https://pricegate-tools.leijiexuray.workers.dev](https://pricegate-tools.leijiexuray.workers.dev)
