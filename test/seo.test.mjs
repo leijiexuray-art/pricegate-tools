@@ -19,10 +19,10 @@ test('robots.txt allows crawl, blocks /api/, points to sitemap', async () => {
   assert.ok(body.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test('sitemap.xml lists all 66 indexed URLs (home, 7 tools, guides index and 57 guides)', async () => {
+test('sitemap.xml lists all 71 indexed URLs (home, 7 tools, guides index and 62 guides)', async () => {
   assert.equal(SITE.lastmod, '2026-12-20');
-  assert.equal(GUIDES.length, 57);
-  assert.equal(allUrls().length, 66);
+  assert.equal(GUIDES.length, 62);
+  assert.equal(allUrls().length, 71);
 
   const res = await get('/sitemap.xml');
   assert.equal(res.status, 200);
@@ -31,7 +31,7 @@ test('sitemap.xml lists all 66 indexed URLs (home, 7 tools, guides index and 57 
   for (const p of ['/', '/hts', '/sql', '/vibe', '/openapi', '/einvoice', '/datev', '/global-einvoice', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     assert.ok(xml.includes(`<loc>${BASE}${p}</loc>`), `missing ${p}`);
   }
-  assert.equal((xml.match(/<url>/g) || []).length, 66);
+  assert.equal((xml.match(/<url>/g) || []).length, 71);
 });
 
 test('tool pages get canonical, OG, google-site-verification, valid JSON-LD (FAQ + app) and visible FAQ', async () => {
@@ -100,6 +100,11 @@ test('guides index and all 57 expected guide slugs (including 27 native DE/PL/AR
     'qualified-invoice-t-number-check-digit-modulo-9-ja',
     'peppol-pint-jp-digital-invoice-xml-validation-ja',
     'japan-invoice-8-10-percent-tax-rounding-errors-ja',
+    'claude-code-mcp-free-remote-server-setup-ja',
+    'supabase-rls-using-true-security-audit-ja',
+    'postgresql-alter-table-create-index-lock-zero-downtime-ja',
+    'openapi-breaking-change-ci-github-actions-ja',
+    'stripe-webhook-hmac-signature-verification-bug-ja',
     'nfe-4-00-reforma-tributaria-ibs-cbs-nt-2025-002-guia',
     'algoritmo-validacao-cnpj-modulo-11-nfe-xml',
     'erros-rejeicao-sefaz-nfe-ibscbs-2026-como-corrigir',
@@ -118,9 +123,10 @@ test('guides index and all 57 expected guide slugs (including 27 native DE/PL/AR
   ];
   assert.deepEqual(GUIDES.map((g) => g.slug), expectedSlugs);
 
-  for (const lang of ['de', 'pl', 'ar', 'ja', 'pt', 'fr', 'ko', 'it', 'es']) {
+  for (const lang of ['de', 'pl', 'ar', 'pt', 'fr', 'ko', 'it', 'es']) {
     assert.equal(GUIDES.filter((g) => g.lang === lang).length, 3, `expected 3 guides for lang=${lang}`);
   }
+  assert.equal(GUIDES.filter((g) => g.lang === 'ja').length, 8, 'expected 8 guides for lang=ja');
 
   const idx = await get('/guides');
   assert.equal(idx.status, 200);
