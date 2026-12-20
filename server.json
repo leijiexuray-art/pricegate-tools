@@ -2,12 +2,12 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.leijiexuray-art/pricegate-tools",
   "title": "PriceGate Global Compliance, DATEV & DevSecOps Edge MCP",
-  "description": "Zero-auth remote MCP: US tariffs, DATEV/KSeF/ZATCA/Factur-X/FatturaPA/VeriFactu, PG & RLS.",
+  "description": "Zero-auth MCP: US tariffs, DATEV/EU/KSeF/ZATCA/JP/BR/FR/KR/IT/ES/AE/IL/SG e-invoice, PG & RLS.",
   "repository": {
     "url": "https://github.com/leijiexuray-art/pricegate-tools",
     "source": "github"
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "websiteUrl": "https://pricegate-tools.leijiexuray.workers.dev",
   "icons": [
     {
