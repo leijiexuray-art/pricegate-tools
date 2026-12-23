@@ -1031,9 +1031,13 @@ export function renderGuide(slug) {
     author: { '@type': 'Organization', name: SITE.name },
     publisher: { '@type': 'Organization', name: SITE.name },
   };
+  const isEinvGuide = g.tool === '/datev' || g.tool === '/global-einvoice' || g.tool === '/einvoice';
+  const batchCompareHtml = isEinvGuide
+    ? `<div class="card" style="margin:18px 0;border-color:#fbbf24"><strong>Free Single-File Preview vs. $9 Offline GDPR Batch CLI:</strong> Validate individual XML files free in the browser above, or batch-convert <strong>50&ndash;5,000 XML invoices &rarr; 1 DATEV Buchungsstapel CSV &amp; 12-Country Audit Report 100% locally offline</strong> (zero GDPR cloud upload, Node.js 18+ zero-dependency CLI + optional n8n ERP/Gmail workflows): <a href="https://leijiexura.gumroad.com/l/global-einvoice-datev-ksef-zatca-pack?utm_source=workers_web&amp;utm_medium=tool_cta&amp;utm_campaign=v140_tier9" target="_blank" rel="noopener"><strong>Download Offline Batch CLI ($9 Starter / $29 Pro + n8n) &rarr;</strong></a></div>`
+    : '';
   const body = `<p><a href="/guides">&larr; All guides</a></p><h1>${esc(g.title)}</h1><p class="lead">${esc(g.description)}</p>${g.sections
     .map(([h, html]) => `<h2>${esc(h)}</h2>${html}`)
-    .join('')}<div class="cta"><strong>Try it free:</strong> <a href="${g.tool}">${TOOL_LABEL[g.tool]}</a> &mdash; no signup, nothing stored.</div>`;
+    .join('')}<div class="cta"><strong>Try it free:</strong> <a href="${g.tool}">${TOOL_LABEL[g.tool]}</a> &mdash; no signup, nothing stored.</div>${batchCompareHtml}`;
   return guideLayout({
     path,
     title: g.title,
