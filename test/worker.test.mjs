@@ -20,7 +20,7 @@ import {
   validateSingaporeUen,
   decodeZatcaQrBase64,
 } from '../src/engines.js';
-import worker from '../src/worker.js';
+import worker, { resetBatchRateLimiter } from '../src/worker.js';
 
 const BASE = 'https://pricegate-tools.workers.dev';
 
@@ -996,4 +996,61 @@ test('UAE PINT-AE (2027), Israel Invoices (NIS 5,000 Allocation Number), and Sin
   assert.equal(sgOk.format, 'SG_PINT_SG_UBL');
   assert.equal(sgOk.valid, true);
   assert.equal(sgOk.taxIdValid, true);
+});
+
+test('Worker per-IP batch rate limiter on /api/datev and /api/global-einvoice returns friendly 429 after 15 req/min + $9 CTA UTM on tool pages', async () => {
+  resetBatchRateLimiter();
+  const testIp = '198.51.100.42';
+
+  for (let i = 0; i < 15; i++) {
+    const okRes = await worker.fetch(
+      new Request(`${BASE}/api/global-einvoice`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': testIp },
+        body: JSON.stringify({ country: 'AE', taxId: '100123456789012' }),
+      })
+    );
+    assert.equal(okRes.status, 200, `Expected 200 on request #${i + 1}`);
+  }
+
+  const rlGlobal = await worker.fetch(
+    new Request(`${BASE}/api/global-einvoice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': testIp },
+      body: JSON.stringify({ country: 'AE', taxId: '100123456789012' }),
+    })
+  );
+  assert.equal(rlGlobal.status, 429);
+  assert.equal(rlGlobal.headers.get('retry-after'), '60');
+  const rlJson = await rlGlobal.json();
+  assert.equal(rlJson.code, 'BATCH_RATE_LIMIT_EXCEEDED');
+  assert.equal(rlJson.limitPerMinute, 15);
+  assert.ok(rlJson.offlineBatchCliUrl.includes('utm_source=api_ratelimit'));
+
+  // Shared per-IP batch bucket also throttles /api/datev for that scraping IP, while another IP stays 200
+  const rlDatev = await worker.fetch(
+    new Request(`${BASE}/api/datev`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': testIp },
+      body: JSON.stringify({ xml: VALID_PEPPOL_UBL }),
+    })
+  );
+  assert.equal(rlDatev.status, 429);
+
+  const otherIpRes = await worker.fetch(
+    new Request(`${BASE}/api/global-einvoice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.99' },
+      body: JSON.stringify({ country: 'SG', taxId: '201912345A' }),
+    })
+  );
+  assert.equal(otherIpRes.status, 200);
+
+  // Verify $9 tier CTA UTM on /datev and /global-einvoice
+  for (const p of ['/datev', '/global-einvoice', '/einvoice']) {
+    const html = await (await worker.fetch(new Request(`${BASE}${p}`))).text();
+    assert.ok(html.includes('utm_source=workers_web&utm_medium=tool_cta&utm_campaign=v140_tier9'), `Missing tier9 UTM in ${p}`);
+    assert.ok(html.includes('Free Single-File Preview vs. $9 Offline GDPR Batch CLI'), `Missing comparison header in ${p}`);
+  }
+  resetBatchRateLimiter();
 });
